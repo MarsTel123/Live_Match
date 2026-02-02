@@ -1,65 +1,291 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { motion } from 'framer-motion';
+import { useAppStore } from './store';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Image from 'next/image';
+import { Home, Users, Heart, ArrowRight, CheckCircle, Shield, Zap, Menu, X } from 'lucide-react';
+
+export default function LandingPage() {
+  const { isAuthenticated, onboardingComplete } = useAppStore();
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (isAuthenticated && onboardingComplete) {
+      router.push('/swipe/houses');
+    } else if (isAuthenticated && !onboardingComplete) {
+      router.push('/onboarding');
+    }
+  }, [isAuthenticated, onboardingComplete, router]);
+
+  const features = [
+    {
+      icon: <Home size={24} />,
+      title: 'Find Your Home',
+      description: 'Swipe through curated listings that match your preferences',
+    },
+    {
+      icon: <Users size={24} />,
+      title: 'Find Roommates',
+      description: 'Team up with compatible people before signing a lease',
+    },
+    {
+      icon: <Heart size={24} />,
+      title: 'Match & Connect',
+      description: 'When both parties like each other, start chatting instantly',
+    },
+  ];
+
+  const benefits = [
+    { icon: <Zap size={16} />, text: '30-second signup' },
+    { icon: <Shield size={16} />, text: 'Verified listings' },
+    { icon: <CheckCircle size={16} />, text: 'Smart matching' },
+  ];
+
+  const handleNavigate = (path: string) => {
+    setMenuOpen(false);
+    router.push(path);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="min-h-screen flex flex-col bg-gradient-radial pattern-grid relative overflow-hidden">
+      {/* Ambient glow effects */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-purple-600/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-purple-700/10 rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute bottom-0 right-0 w-[400px] h-[400px] bg-purple-800/10 rounded-full blur-[100px] pointer-events-none" />
+      
+      {/* Decorative grid lines */}
+      <div className="absolute top-1/4 left-0 right-0 glow-line opacity-30" />
+      <div className="absolute top-1/2 left-0 right-0 glow-line opacity-20" />
+
+      {/* Top Navigation Bar */}
+      <motion.header
+        className="sticky top-0 z-50 px-6 py-4 bg-dark-950/80 backdrop-blur-xl border-b border-dark-700/50"
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        <div className="max-w-6xl mx-auto flex items-center justify-between">
+          {/* Logo */}
+          <button 
+            onClick={() => handleNavigate('/')}
+            className="flex items-center gap-3 group"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+            <Image 
+              src="/logo.svg" 
+              alt="LiveMatch" 
+              width={40} 
+              height={40}
+              className="group-hover:scale-105 transition-transform"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <span 
+              className="text-xl font-bold text-slate-100 hidden sm:block"
+              style={{ fontFamily: 'var(--font-bricolage)' }}
+            >
+              LiveMatch
+            </span>
+          </button>
+
+          {/* Desktop Navigation */}
+          <nav className="hidden md:flex items-center gap-8">
+            <a href="#features" className="text-slate-400 hover:text-slate-100 transition-colors text-sm font-medium">
+              Features
+            </a>
+            <a href="#how-it-works" className="text-slate-400 hover:text-slate-100 transition-colors text-sm font-medium">
+              How It Works
+            </a>
+          </nav>
+
+          {/* Desktop Auth Buttons */}
+          <div className="hidden md:flex items-center gap-3">
+            <button 
+              onClick={() => handleNavigate('/auth?mode=login')}
+              className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-slate-100 transition-colors"
+            >
+              Sign In
+            </button>
+            <button 
+              onClick={() => handleNavigate('/auth')}
+              className="btn btn-primary text-sm py-2 px-4"
+            >
+              Get Started
+            </button>
+          </div>
+
+          {/* Mobile Menu Button */}
+          <button 
+            onClick={() => setMenuOpen(!menuOpen)}
+            className="md:hidden w-10 h-10 flex items-center justify-center rounded-lg hover:bg-dark-700 transition-colors"
           >
-            Documentation
-          </a>
+            {menuOpen ? <X size={22} className="text-slate-200" /> : <Menu size={22} className="text-slate-200" />}
+          </button>
         </div>
-      </main>
+
+        {/* Mobile Menu */}
+        {menuOpen && (
+          <motion.div
+            className="md:hidden absolute top-full left-0 right-0 bg-dark-900/95 backdrop-blur-xl border-b border-dark-700"
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <div className="px-6 py-4 flex flex-col gap-4">
+              <a 
+                href="#features" 
+                onClick={() => setMenuOpen(false)}
+                className="text-slate-300 hover:text-slate-100 transition-colors py-2"
+              >
+                Features
+              </a>
+              <a 
+                href="#how-it-works" 
+                onClick={() => setMenuOpen(false)}
+                className="text-slate-300 hover:text-slate-100 transition-colors py-2"
+              >
+                How It Works
+              </a>
+              <div className="border-t border-dark-700 pt-4 flex flex-col gap-3">
+                <button 
+                  onClick={() => handleNavigate('/auth?mode=login')}
+                  className="btn btn-secondary w-full py-3"
+                >
+                  Sign In
+                </button>
+                <button 
+                  onClick={() => handleNavigate('/auth')}
+                  className="btn btn-primary w-full py-3"
+                >
+                  Get Started
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </motion.header>
+
+      {/* Hero Section */}
+      <div className="flex-1 flex flex-col items-center justify-center px-6 py-16 relative z-10">
+        {/* Title */}
+        <motion.div
+          className="text-center mb-8 relative z-10"
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.1 }}
+        >
+          <h1 
+            className="text-4xl sm:text-5xl lg:text-6xl font-extrabold mb-4"
+            style={{ fontFamily: 'var(--font-bricolage)' }}
+          >
+            <span className="text-slate-100">Find Your Perfect </span>
+            <span className="text-gradient">Match</span>
+          </h1>
+          <p className="text-lg sm:text-xl text-slate-400 max-w-xl mx-auto leading-relaxed">
+            LiveMatch eliminates the complexity of finding a home so you can focus on what matters. 
+            Swipe to find your next place or team up with the ideal roommate.
+          </p>
+        </motion.div>
+
+        {/* Benefits Pills */}
+        <motion.div
+          className="flex flex-wrap justify-center gap-3 mb-10"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+        >
+          {benefits.map((benefit, i) => (
+            <motion.div
+              key={i}
+              className="tag tag-purple"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.5 + i * 0.1 }}
+            >
+              {benefit.icon}
+              {benefit.text}
+            </motion.div>
+          ))}
+        </motion.div>
+
+        {/* CTA Buttons */}
+        <motion.div
+          className="flex flex-col sm:flex-row gap-4 w-full max-w-md relative z-10"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.6 }}
+        >
+          <button 
+            onClick={() => handleNavigate('/auth')} 
+            className="btn btn-primary flex-1 text-center py-4 text-base"
+          >
+            Get Started
+            <ArrowRight size={18} />
+          </button>
+          <button 
+            onClick={() => handleNavigate('/auth?mode=login')} 
+            className="btn btn-secondary flex-1 text-center py-4 text-base"
+          >
+            Sign In
+          </button>
+        </motion.div>
+      </div>
+
+      {/* Features Section */}
+      <motion.div
+        id="how-it-works"
+        className="px-6 py-16 relative z-10"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.8 }}
+      >
+        <div className="max-w-4xl mx-auto">
+          <motion.h2 
+            className="text-2xl sm:text-3xl font-bold text-slate-100 text-center mb-4"
+            style={{ fontFamily: 'var(--font-bricolage)' }}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.9 }}
+          >
+            How it works
+          </motion.h2>
+          <motion.p
+            className="text-slate-400 text-center mb-12 max-w-lg mx-auto"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.95 }}
+          >
+            Three simple steps to find your next home or perfect roommate
+          </motion.p>
+          
+          <div id="features" className="grid md:grid-cols-3 gap-6">
+            {features.map((feature, index) => (
+              <motion.div
+                key={feature.title}
+                className="glass-card rounded-2xl p-6 text-center group hover:border-purple-600/50 transition-all duration-300"
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 1 + index * 0.15 }}
+                whileHover={{ y: -5 }}
+              >
+                <div className="w-14 h-14 rounded-2xl bg-purple-600/20 flex items-center justify-center text-purple-400 mx-auto mb-4 group-hover:bg-purple-600/30 group-hover:text-purple-300 transition-colors">
+                  {feature.icon}
+                </div>
+                <h3 className="font-semibold text-slate-100 mb-2 text-lg">{feature.title}</h3>
+                <p className="text-slate-400 text-sm leading-relaxed">{feature.description}</p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Footer */}
+      <footer className="px-6 py-8 text-center text-slate-500 text-sm border-t border-dark-700 relative z-10">
+        <div className="flex items-center justify-center gap-2 mb-2">
+          <Image src="/logo.svg" alt="LiveMatch" width={24} height={24} />
+          <span className="font-medium text-slate-400">LiveMatch</span>
+        </div>
+        <p>© 2026 LiveMatch. Find your perfect match.</p>
+      </footer>
     </div>
   );
 }

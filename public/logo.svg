@@ -1,0 +1,14 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Chimney -->
+  <rect x="42" y="10" width="8" height="14" fill="#4c3a5e"/>
+  <!-- Roof -->
+  <polygon points="32,8 8,32 56,32" fill="#4c3a5e"/>
+  <!-- House body -->
+  <rect x="12" y="32" width="40" height="28" fill="#f5f5f0"/>
+  <!-- Door -->
+  <rect x="16" y="36" width="14" height="24" fill="#4c3a5e"/>
+  <!-- Door knob -->
+  <circle cx="27" cy="50" r="2" fill="#f5f5f0"/>
+  <!-- Window -->
+  <rect x="38" y="40" width="10" height="10" fill="#f5f5f0" stroke="#4c3a5e" stroke-width="3"/>
+</svg>
