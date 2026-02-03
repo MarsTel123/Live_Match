@@ -22,15 +22,17 @@ const STEPS = [
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { update: updateSession } = useSession();
-  const { currentUser, updateUserPreferences, completeOnboarding, onboardingComplete } = useAppStore();
+  const { data: session, update: updateSession } = useSession();
+  const { currentUser, updateUserPreferences, completeOnboarding } = useAppStore();
 
-  // If onboarding is already complete, redirect to main app
+  // If onboarding is already complete (check session, not Zustand), redirect to main app
   useEffect(() => {
-    if (onboardingComplete) {
+    if (session?.user?.onboardingComplete) {
+      // Also sync Zustand
+      completeOnboarding();
       router.push('/swipe/houses');
     }
-  }, [onboardingComplete, router]);
+  }, [session, completeOnboarding, router]);
   
   const [step, setStep] = useState(0);
   const [lookingFor, setLookingFor] = useState<LookingFor>('both');
