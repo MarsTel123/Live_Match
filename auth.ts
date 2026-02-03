@@ -118,6 +118,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async jwt({ token, user, account, trigger }) {
       if (user) {
         token.id = user.id
+        token.email = user.email
       }
       if (account) {
         token.provider = account.provider
@@ -129,17 +130,27 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         trigger === 'update' || 
         token.onboardingComplete === undefined
       
-      if (shouldFetchFromDb && token.id) {
+      if (shouldFetchFromDb) {
         try {
-          const dbUser = await getAuthUserById(token.id as string)
+          // First try to find user by ID
+          let dbUser = token.id ? await getAuthUserById(token.id as string) : null
+          
+          // If not found by ID, try by email (handles fallback ID case)
+          if (!dbUser && token.email) {
+            dbUser = await getAuthUserByEmail(token.email as string)
+            
+            // If found by email, update the token ID to match database
+            if (dbUser) {
+              token.id = dbUser.id
+            }
+          }
           
           if (dbUser) {
             token.name = dbUser.name
             token.picture = dbUser.photos?.[0] || null
             token.onboardingComplete = dbUser.onboarding_complete ?? false
           } else {
-            // User not found in DB (possibly using fallback ID)
-            // Default to false so they go through onboarding
+            // User not found in DB at all
             token.onboardingComplete = token.onboardingComplete ?? false
           }
         } catch (error) {

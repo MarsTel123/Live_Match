@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { useAppStore } from '../store';
 import { MUST_HAVE_OPTIONS, type LookingFor } from '../types';
 import { 
@@ -21,6 +22,7 @@ const STEPS = [
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { update: updateSession } = useSession();
   const { currentUser, updateUserPreferences, completeOnboarding, onboardingComplete } = useAppStore();
 
   // If onboarding is already complete, redirect to main app
@@ -40,12 +42,41 @@ export default function OnboardingPage() {
   const [moveInDate, setMoveInDate] = useState('');
   const [mustHaves, setMustHaves] = useState<string[]>([]);
   const [niceToHaves, setNiceToHaves] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentStep = STEPS[step];
   const isLastStep = step === STEPS.length - 1;
   const progress = ((step + 1) / STEPS.length) * 100;
 
-  const handleNext = () => {
+  // Function to complete onboarding in both local state and database
+  const handleCompleteOnboarding = async () => {
+    setIsSubmitting(true);
+    
+    try {
+      // Save to database via API
+      await fetch('/api/user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      
+      // Update local state
+      completeOnboarding();
+      
+      // Trigger session update to refresh onboardingComplete in token
+      await updateSession();
+      
+      router.push('/swipe/houses');
+    } catch (error) {
+      console.error('Error completing onboarding:', error);
+      // Still complete locally and navigate even if API fails
+      completeOnboarding();
+      router.push('/swipe/houses');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleNext = async () => {
     if (isLastStep) {
       // Save preferences and complete onboarding
       updateUserPreferences({
@@ -58,8 +89,7 @@ export default function OnboardingPage() {
         niceToHaves,
         preferredNeighborhoods: neighborhoods,
       });
-      completeOnboarding();
-      router.push('/swipe/houses');
+      await handleCompleteOnboarding();
     } else {
       setStep(step + 1);
     }
@@ -415,9 +445,19 @@ export default function OnboardingPage() {
       >
         <button
           onClick={handleNext}
-          className="btn btn-primary w-full py-4"
+          disabled={isSubmitting}
+          className="btn btn-primary w-full py-4 disabled:opacity-70"
         >
-          {isLastStep ? (
+          {isSubmitting ? (
+            <span className="flex items-center gap-2">
+              <motion.span
+                className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
+                animate={{ rotate: 360 }}
+                transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+              />
+              Saving...
+            </span>
+          ) : isLastStep ? (
             <>
               Start Swiping
               <Sparkles size={18} />
@@ -431,11 +471,9 @@ export default function OnboardingPage() {
         </button>
         {!isLastStep && (
           <button
-            onClick={() => {
-              completeOnboarding();
-              router.push('/swipe/houses');
-            }}
-            className="w-full text-center text-slate-500 text-sm mt-3 hover:text-slate-300"
+            onClick={handleCompleteOnboarding}
+            disabled={isSubmitting}
+            className="w-full text-center text-slate-500 text-sm mt-3 hover:text-slate-300 disabled:opacity-50"
           >
             Skip for now
           </button>
