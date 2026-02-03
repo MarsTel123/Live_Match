@@ -1,24 +1,23 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useAppStore } from './store';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSession, signOut } from 'next-auth/react';
 import Image from 'next/image';
-import { Home, Users, Heart, ArrowRight, CheckCircle, Shield, Zap, Menu, X } from 'lucide-react';
+import { Home, Users, Heart, ArrowRight, CheckCircle, Shield, Zap, Menu, X, LogOut } from 'lucide-react';
+import { useAppStore } from './store';
 
 export default function LandingPage() {
-  const { isAuthenticated, onboardingComplete } = useAppStore();
   const router = useRouter();
+  const { data: session } = useSession();
+  const { logout } = useAppStore();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => {
-    if (isAuthenticated && onboardingComplete) {
-      router.push('/swipe/houses');
-    } else if (isAuthenticated && !onboardingComplete) {
-      router.push('/onboarding');
-    }
-  }, [isAuthenticated, onboardingComplete, router]);
+  const handleSignOut = async () => {
+    logout(); // Clear Zustand store
+    await signOut({ callbackUrl: '/' }); // Sign out of NextAuth
+  };
 
   const features = [
     {
@@ -100,18 +99,38 @@ export default function LandingPage() {
 
           {/* Desktop Auth Buttons */}
           <div className="hidden md:flex items-center gap-3">
-            <button 
-              onClick={() => handleNavigate('/auth?mode=login')}
-              className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-slate-100 transition-colors"
-            >
-              Sign In
-            </button>
-            <button 
-              onClick={() => handleNavigate('/auth')}
-              className="btn btn-primary text-sm py-2 px-4"
-            >
-              Get Started
-            </button>
+            {session ? (
+              <>
+                <button 
+                  onClick={() => handleNavigate('/swipe/houses')}
+                  className="btn btn-primary text-sm py-2 px-4"
+                >
+                  Go to App
+                </button>
+                <button 
+                  onClick={handleSignOut}
+                  className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-rose transition-colors flex items-center gap-2"
+                >
+                  <LogOut size={16} />
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <button 
+                  onClick={() => handleNavigate('/auth?mode=login')}
+                  className="px-4 py-2 text-sm font-medium text-slate-300 hover:text-slate-100 transition-colors"
+                >
+                  Sign In
+                </button>
+                <button 
+                  onClick={() => handleNavigate('/auth')}
+                  className="btn btn-primary text-sm py-2 px-4"
+                >
+                  Get Started
+                </button>
+              </>
+            )}
           </div>
 
           {/* Mobile Menu Button */}
@@ -146,18 +165,38 @@ export default function LandingPage() {
                 How It Works
               </a>
               <div className="border-t border-dark-700 pt-4 flex flex-col gap-3">
-                <button 
-                  onClick={() => handleNavigate('/auth?mode=login')}
-                  className="btn btn-secondary w-full py-3"
-                >
-                  Sign In
-                </button>
-                <button 
-                  onClick={() => handleNavigate('/auth')}
-                  className="btn btn-primary w-full py-3"
-                >
-                  Get Started
-                </button>
+                {session ? (
+                  <>
+                    <button 
+                      onClick={() => handleNavigate('/swipe/houses')}
+                      className="btn btn-primary w-full py-3"
+                    >
+                      Go to App
+                    </button>
+                    <button 
+                      onClick={handleSignOut}
+                      className="btn btn-secondary w-full py-3 text-rose"
+                    >
+                      <LogOut size={16} />
+                      Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button 
+                      onClick={() => handleNavigate('/auth?mode=login')}
+                      className="btn btn-secondary w-full py-3"
+                    >
+                      Sign In
+                    </button>
+                    <button 
+                      onClick={() => handleNavigate('/auth')}
+                      className="btn btn-primary w-full py-3"
+                    >
+                      Get Started
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </motion.div>
@@ -214,19 +253,40 @@ export default function LandingPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.6 }}
         >
-          <button 
-            onClick={() => handleNavigate('/auth')} 
-            className="btn btn-primary flex-1 text-center py-4 text-base"
-          >
-            Get Started
-            <ArrowRight size={18} />
-          </button>
-          <button 
-            onClick={() => handleNavigate('/auth?mode=login')} 
-            className="btn btn-secondary flex-1 text-center py-4 text-base"
-          >
-            Sign In
-          </button>
+          {session ? (
+            <>
+              <button 
+                onClick={() => handleNavigate('/swipe/houses')} 
+                className="btn btn-primary flex-1 text-center py-4 text-base"
+              >
+                Go to App
+                <ArrowRight size={18} />
+              </button>
+              <button 
+                onClick={handleSignOut} 
+                className="btn btn-secondary flex-1 text-center py-4 text-base"
+              >
+                <LogOut size={18} />
+                Sign Out
+              </button>
+            </>
+          ) : (
+            <>
+              <button 
+                onClick={() => handleNavigate('/auth')} 
+                className="btn btn-primary flex-1 text-center py-4 text-base"
+              >
+                Get Started
+                <ArrowRight size={18} />
+              </button>
+              <button 
+                onClick={() => handleNavigate('/auth?mode=login')} 
+                className="btn btn-secondary flex-1 text-center py-4 text-base"
+              >
+                Sign In
+              </button>
+            </>
+          )}
         </motion.div>
       </div>
 

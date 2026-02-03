@@ -2,7 +2,7 @@
 
 import { useState, useRef } from 'react';
 import { motion, useMotionValue, useTransform, PanInfo } from 'framer-motion';
-import { Heart, X, ChevronLeft, ChevronRight, MapPin, Bed, Bath, Calendar, DollarSign, Sparkles, Wifi, Car, Dog, Sofa, WashingMachine } from 'lucide-react';
+import { Heart, X, ChevronLeft, ChevronRight, MapPin, Bed, Bath, Calendar, DollarSign, Sparkles, Car, Snowflake, Home, Waves, Maximize2 } from 'lucide-react';
 import type { House, Roommate } from '../types';
 
 interface SwipeCardProps {
@@ -13,17 +13,16 @@ interface SwipeCardProps {
 }
 
 const isHouse = (item: House | Roommate): item is House => {
-  return 'rent' in item;
+  return 'bedrooms' in item && 'propertyType' in item;
 };
 
-const featureIcons: Record<string, React.ReactNode> = {
-  'Wifi': <Wifi size={14} />,
-  'Parking': <Car size={14} />,
-  'Pet friendly': <Dog size={14} />,
-  'Pets allowed': <Dog size={14} />,
-  'Furnished': <Sofa size={14} />,
-  'Laundry': <WashingMachine size={14} />,
-  'In-unit laundry': <WashingMachine size={14} />,
+// Property type display labels
+const propertyTypeLabels: Record<string, string> = {
+  apartment: 'Apartment',
+  house: 'House',
+  condo: 'Condo',
+  townhouse: 'Townhouse',
+  studio: 'Studio',
 };
 
 export default function SwipeCard({ item, type, onSwipe, matchReasons = [] }: SwipeCardProps) {
@@ -81,7 +80,7 @@ export default function SwipeCard({ item, type, onSwipe, matchReasons = [] }: Sw
           <motion.img
             key={currentPhotoIndex}
             src={photos[currentPhotoIndex]}
-            alt={isHouse(item) ? item.neighborhood : item.name}
+            alt={isHouse(item) ? `${item.city}, ${item.state}` : item.name}
             className="w-full h-full object-cover"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -137,41 +136,63 @@ export default function SwipeCard({ item, type, onSwipe, matchReasons = [] }: Sw
           {isHouse(item) ? (
             // House Card Content
             <>
+              {/* Price + Property Type */}
               <div className="flex items-start justify-between mb-2">
                 <div>
                   <h3 className="text-xl font-bold text-slate-100" style={{ fontFamily: 'var(--font-bricolage)' }}>
                     ${item.rent.toLocaleString()}<span className="text-sm font-normal text-slate-500">/mo</span>
                   </h3>
                   <p className="flex items-center gap-1 text-slate-400 text-sm mt-0.5">
-                    <MapPin size={14} />
-                    {item.neighborhood}, {item.city}
+                    <Home size={14} />
+                    {propertyTypeLabels[item.propertyType] || item.propertyType}
                   </p>
                 </div>
-                <div className="flex gap-2 text-sm text-slate-300">
+                <div className="flex gap-3 text-sm text-slate-300">
                   <span className="flex items-center gap-1">
-                    <Bed size={16} /> {item.beds}
+                    <Bed size={16} /> {item.bedrooms}
                   </span>
                   <span className="flex items-center gap-1">
-                    <Bath size={16} /> {item.baths}
+                    <Bath size={16} /> {item.bathrooms}
                   </span>
+                  {item.squareFootage && (
+                    <span className="flex items-center gap-1">
+                      <Maximize2 size={14} /> {item.squareFootage.toLocaleString()}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 text-sm text-slate-400 mb-3">
+              {/* Location */}
+              <div className="flex items-center gap-1 text-sm text-slate-400 mb-2">
+                <MapPin size={14} />
+                {item.city}, {item.state} {item.zipCode}
+              </div>
+
+              {/* Available Date */}
+              <div className="flex items-center gap-1 text-sm text-slate-500 mb-3">
                 <Calendar size={14} />
                 Available {new Date(item.availableDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
               </div>
 
-              {/* Features */}
+              {/* Feature Badges - Only key features */}
               <div className="flex flex-wrap gap-1.5 mb-3">
-                {item.features.slice(0, 4).map((feature) => (
-                  <span key={feature} className="tag">
-                    {featureIcons[feature]}
-                    {feature}
+                {item.features.pool && (
+                  <span className="tag tag-purple">
+                    <Waves size={14} />
+                    Pool
                   </span>
-                ))}
-                {item.features.length > 4 && (
-                  <span className="tag">+{item.features.length - 4}</span>
+                )}
+                {item.features.garage && (
+                  <span className="tag">
+                    <Car size={14} />
+                    {item.features.garageSpaces ? `${item.features.garageSpaces}-Car Garage` : 'Garage'}
+                  </span>
+                )}
+                {item.features.coolingType && item.features.coolingType !== 'none' && (
+                  <span className="tag">
+                    <Snowflake size={14} />
+                    {item.features.coolingType === 'central' ? 'Central A/C' : 'A/C'}
+                  </span>
                 )}
               </div>
 

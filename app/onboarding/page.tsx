@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '../store';
@@ -21,7 +21,14 @@ const STEPS = [
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const { currentUser, updateUserPreferences, completeOnboarding } = useAppStore();
+  const { currentUser, updateUserPreferences, completeOnboarding, onboardingComplete } = useAppStore();
+
+  // If onboarding is already complete, redirect to main app
+  useEffect(() => {
+    if (onboardingComplete) {
+      router.push('/swipe/houses');
+    }
+  }, [onboardingComplete, router]);
   
   const [step, setStep] = useState(0);
   const [lookingFor, setLookingFor] = useState<LookingFor>('both');

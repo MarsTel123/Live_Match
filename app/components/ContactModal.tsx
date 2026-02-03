@@ -36,7 +36,7 @@ export default function ContactModal({ isOpen, onClose, house, onSend }: Contact
     onClose();
   };
 
-  const defaultMessage = `Hi! I'm interested in your listing at ${house.neighborhood}. I'm looking to move in around ${new Date(house.availableDate).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} and would love to learn more about the property. Would it be possible to schedule a viewing?`;
+  const defaultMessage = `Hi! I'm interested in your listing at ${house.city}, ${house.state}. I'm looking to move in around ${new Date(house.availableDate).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} and would love to learn more about the property. Would it be possible to schedule a viewing?`;
 
   return (
     <AnimatePresence>
@@ -105,13 +105,13 @@ export default function ContactModal({ isOpen, onClose, house, onSend }: Contact
                   <div className="flex items-center gap-3 p-3 bg-dark-700 rounded-xl mb-4 border border-dark-600">
                     <img
                       src={house.photos[0] || 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=200'}
-                      alt={house.neighborhood}
+                      alt={`${house.city}, ${house.state}`}
                       className="w-16 h-16 rounded-lg object-cover"
                     />
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-slate-100">${house.rent.toLocaleString()}/mo</p>
-                      <p className="text-sm text-slate-400 truncate">{house.neighborhood}, {house.city}</p>
-                      <p className="text-sm text-slate-500">{house.beds} bed · {house.baths} bath</p>
+                      <p className="text-sm text-slate-400 truncate">{house.city}, {house.state} {house.zipCode}</p>
+                      <p className="text-sm text-slate-500">{house.bedrooms} bed · {house.bathrooms} bath</p>
                     </div>
                   </div>
 

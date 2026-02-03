@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn } from 'next-auth/react';
 import { useAppStore, generateId } from '../store';
-import { Mail, Phone, ArrowRight, ArrowLeft, Eye, EyeOff, Chrome } from 'lucide-react';
+import { Mail, Phone, ArrowRight, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 
 function AuthContent() {
   const searchParams = useSearchParams();

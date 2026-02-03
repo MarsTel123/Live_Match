@@ -30,9 +30,10 @@ export default auth((req) => {
     return NextResponse.redirect(new URL('/auth', nextUrl))
   }
 
-  // Redirect to app if trying to access auth route while logged in
+  // Redirect to onboarding if trying to access auth route while logged in
+  // The onboarding page will handle redirecting to /swipe/houses if already completed
   if (isAuthRoute && isLoggedIn) {
-    return NextResponse.redirect(new URL('/swipe/houses', nextUrl))
+    return NextResponse.redirect(new URL('/onboarding', nextUrl))
   }
 
   return NextResponse.next()

@@ -8,7 +8,7 @@ import EmptyState from '../../components/EmptyState';
 import ContactModal from '../../components/ContactModal';
 import { 
   Heart, MapPin, Bed, Bath, Calendar, Trash2, 
-  MessageCircle, ChevronRight, CheckCircle, ExternalLink 
+  MessageCircle, ChevronRight, CheckCircle, Home, Waves, Car, Snowflake, Maximize2
 } from 'lucide-react';
 import type { House } from '../../types';
 import Link from 'next/link';
@@ -65,7 +65,7 @@ export default function SavedHomesPage() {
                     <div className="w-28 h-28 flex-shrink-0 relative">
                       <img
                         src={house.photos[0] || 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=400'}
-                        alt={house.neighborhood}
+                        alt={`${house.city}, ${house.state}`}
                         className="w-full h-full object-cover"
                       />
                       {house.contacted && (
@@ -85,7 +85,7 @@ export default function SavedHomesPage() {
                           </p>
                           <p className="text-sm text-slate-400 truncate flex items-center gap-1">
                             <MapPin size={12} />
-                            {house.neighborhood}, {house.city}
+                            {house.city}, {house.state} {house.zipCode}
                           </p>
                         </div>
                         <button
@@ -98,15 +98,19 @@ export default function SavedHomesPage() {
 
                       <div className="flex items-center gap-3 text-xs text-slate-400 mt-2">
                         <span className="flex items-center gap-1">
-                          <Bed size={14} /> {house.beds} bed
+                          <Home size={14} /> {house.propertyType}
                         </span>
                         <span className="flex items-center gap-1">
-                          <Bath size={14} /> {house.baths} bath
+                          <Bed size={14} /> {house.bedrooms}
                         </span>
                         <span className="flex items-center gap-1">
-                          <Calendar size={14} /> 
-                          {new Date(house.availableDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                          <Bath size={14} /> {house.bathrooms}
                         </span>
+                        {house.squareFootage && (
+                          <span className="flex items-center gap-1">
+                            <Maximize2 size={12} /> {house.squareFootage.toLocaleString()}
+                          </span>
+                        )}
                       </div>
 
                       {/* Expand/Collapse */}
@@ -133,13 +137,48 @@ export default function SavedHomesPage() {
                         className="overflow-hidden"
                       >
                         <div className="px-4 pb-4 pt-2 border-t border-dark-600">
-                          {/* Features */}
+                          {/* Features Badges */}
                           <div className="flex flex-wrap gap-1.5 mb-3">
-                            {house.features.map(feature => (
-                              <span key={feature} className="tag text-xs">
-                                {feature}
+                            {house.features.pool && (
+                              <span className="tag tag-purple text-xs">
+                                <Waves size={12} />
+                                Pool
                               </span>
-                            ))}
+                            )}
+                            {house.features.garage && (
+                              <span className="tag text-xs">
+                                <Car size={12} />
+                                {house.features.garageSpaces ? `${house.features.garageSpaces}-Car Garage` : 'Garage'}
+                              </span>
+                            )}
+                            {house.features.coolingType && house.features.coolingType !== 'none' && (
+                              <span className="tag text-xs">
+                                <Snowflake size={12} />
+                                {house.features.coolingType === 'central' ? 'Central A/C' : 'A/C'}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Nice-to-have details */}
+                          <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 mb-3">
+                            {house.yearBuilt && (
+                              <span>Built: {house.yearBuilt}</span>
+                            )}
+                            {house.lotSize && (
+                              <span>Lot: {house.lotSize.toLocaleString()} sqft</span>
+                            )}
+                            {house.subdivision && (
+                              <span>Area: {house.subdivision}</span>
+                            )}
+                            {house.hoa?.fee && (
+                              <span>HOA: ${house.hoa.fee}/{house.hoa.frequency === 'monthly' ? 'mo' : 'yr'}</span>
+                            )}
+                          </div>
+
+                          {/* Available Date */}
+                          <div className="flex items-center gap-1 text-xs text-slate-500 mb-3">
+                            <Calendar size={12} /> 
+                            Available {new Date(house.availableDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                           </div>
 
                           {/* Description */}

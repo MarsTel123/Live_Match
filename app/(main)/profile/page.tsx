@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
+import { signOut } from 'next-auth/react';
 import { useAppStore } from '../../store';
 import Header from '../../components/Header';
 import { 
@@ -16,9 +17,11 @@ export default function ProfilePage() {
   const { currentUser, logout, savedHomes, matches } = useAppStore();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Clear Zustand store
     logout();
-    router.push('/');
+    // Sign out of NextAuth session
+    await signOut({ callbackUrl: '/' });
   };
 
   const stats = [

@@ -36,29 +36,59 @@ export interface User {
   createdAt: string;
 }
 
+// Features object for housing listings
+export interface HouseFeatures {
+  pool?: boolean;
+  garage?: boolean;
+  garageSpaces?: number;
+  coolingType?: 'central' | 'window' | 'none';
+  heatingType?: 'central' | 'radiator' | 'none';
+  // Legacy features for backwards compatibility
+  petFriendly?: boolean;
+  parking?: boolean;
+  laundry?: 'in_unit' | 'in_building' | 'nearby' | 'none';
+  furnished?: boolean;
+}
+
 export interface House {
   id: string;
   photos: string[];
-  rent: number;
-  deposit?: number;
-  neighborhood: string;
+  
+  // === Card Display (Primary Info) ===
+  formattedAddress: string;
   city: string;
-  address?: string;
-  beds: number;
-  baths: number;
-  sqft?: number;
+  state: string;
+  zipCode: string;
+  latitude?: number;
+  longitude?: number;
+  propertyType: 'apartment' | 'house' | 'condo' | 'townhouse' | 'studio';
+  bedrooms: number;
+  bathrooms: number;
+  squareFootage?: number;
+  features: HouseFeatures;
+  rent: number; // Monthly rent for card display
+  
+  // === Must-have (Filters) ===
+  // city, state, zipCode, bedrooms, bathrooms, propertyType are used for filtering
+  
+  // === Nice-to-have (Details Page) ===
+  yearBuilt?: number;
+  lotSize?: number; // in sqft
+  subdivision?: string;
+  hoa?: {
+    fee?: number;
+    frequency?: 'monthly' | 'yearly';
+  };
+  
+  // Listing metadata
   availableDate: string;
-  features: string[];
   description?: string;
   listerId: string;
   listerName?: string;
   listerEmail?: string;
   listerPhone?: string;
-  petFriendly: boolean;
-  parking: boolean;
-  laundry: 'in_unit' | 'in_building' | 'nearby' | 'none';
-  furnished: boolean;
-  utilities: 'included' | 'partial' | 'not_included';
+  utilities?: 'included' | 'partial' | 'not_included';
+  deposit?: number;
   createdAt: string;
 }
 
