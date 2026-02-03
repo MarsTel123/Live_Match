@@ -27,6 +27,7 @@ CREATE TYPE hoa_frequency AS ENUM ('monthly', 'yearly');
 CREATE TABLE users (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   email TEXT UNIQUE NOT NULL,
+  password_hash TEXT, -- For email/password auth (nullable for OAuth users)
   phone TEXT,
   name TEXT NOT NULL,
   age INTEGER CHECK (age >= 18 AND age <= 120),

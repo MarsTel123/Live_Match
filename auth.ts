@@ -1,11 +1,11 @@
 import NextAuth from "next-auth"
 import Google from "next-auth/providers/google"
 import Credentials from "next-auth/providers/credentials"
-import { getAuthUserByEmail, getAuthUserById, createAuthUser } from "@/lib/supabase/auth-db"
+import { getAuthUserByEmail, getAuthUserById, createAuthUser, verifyUserPassword } from "@/lib/supabase/auth-db"
 
 // Helper to generate a UUID-like ID for fallback
 function generateFallbackId(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
     const r = Math.random() * 16 | 0
     const v = c === 'x' ? r : (r & 0x3 | 0x8)
     return v.toString(16)
@@ -31,24 +31,31 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (!credentials?.email || !credentials?.password) {
           return null
         }
-        
+
         const email = credentials.email as string
+        const password = credentials.password as string
         const mode = (credentials.mode as string) || 'login'
         const providedName = (credentials.name as string) || email.split('@')[0]
-        
+
         try {
           // Check if user exists in database
           const existingUser = await getAuthUserByEmail(email)
-          
+
           if (mode === 'login') {
-            // LOGIN MODE: User must exist
+            // LOGIN MODE: User must exist and password must match
             if (!existingUser) {
               console.error('Login failed: User not found')
-              return null // This will show "Invalid credentials"
+              return null
             }
-            
-            // User exists, return their data
-            // In production, you would verify password here
+
+            // Verify password
+            const passwordValid = await verifyUserPassword(email, password)
+            if (!passwordValid) {
+              console.error('Login failed: Invalid password')
+              return null
+            }
+
+            // Password valid, return user data
             return {
               id: existingUser.id,
               email: existingUser.email,
@@ -58,7 +65,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           } else {
             // SIGNUP MODE: Create user if doesn't exist
             if (existingUser) {
-              // User already exists - just sign them in
+              // User already exists - verify password to sign them in
+              const passwordValid = await verifyUserPassword(email, password)
+              if (!passwordValid) {
+                console.error('Signup failed: User exists but password is wrong')
+                return null
+              }
+              
               return {
                 id: existingUser.id,
                 email: existingUser.email,
@@ -66,13 +79,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 image: existingUser.photos?.[0] || null,
               }
             }
-            
-            // Create new user in database
+
+            // Create new user in database with hashed password
             const newUser = await createAuthUser({
               email,
               name: providedName,
+              password, // Will be hashed in createAuthUser
             })
-            
+
             if (newUser) {
               return {
                 id: newUser.id,
@@ -81,7 +95,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 image: null,
               }
             }
-            
+
             console.error('Signup failed: Could not create user')
             return null
           }
@@ -100,7 +114,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         try {
           // Check if user exists
           let existingUser = await getAuthUserByEmail(user.email)
-          
+
           if (!existingUser) {
             // Create new user
             existingUser = await createAuthUser({
@@ -109,7 +123,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               photos: user.image ? [user.image] : [],
             })
           }
-          
+
           if (existingUser) {
             // Update user object with database ID
             user.id = existingUser.id
@@ -125,7 +139,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           user.id = generateFallbackId()
         }
       }
-      
+
       // Always allow sign-in
       return true
     },
@@ -137,28 +151,28 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (account) {
         token.provider = account.provider
       }
-      
+
       // Fetch user data from database on sign in, session update, or if onboardingComplete is not set
-      const shouldFetchFromDb = 
-        trigger === 'signIn' || 
-        trigger === 'update' || 
+      const shouldFetchFromDb =
+        trigger === 'signIn' ||
+        trigger === 'update' ||
         token.onboardingComplete === undefined
-      
+
       if (shouldFetchFromDb) {
         try {
           // First try to find user by ID
           let dbUser = token.id ? await getAuthUserById(token.id as string) : null
-          
+
           // If not found by ID, try by email (handles fallback ID case)
           if (!dbUser && token.email) {
             dbUser = await getAuthUserByEmail(token.email as string)
-            
+
             // If found by email, update the token ID to match database
             if (dbUser) {
               token.id = dbUser.id
             }
           }
-          
+
           if (dbUser) {
             token.name = dbUser.name
             token.picture = dbUser.photos?.[0] || null
@@ -173,7 +187,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           token.onboardingComplete = token.onboardingComplete ?? false
         }
       }
-      
+
       return token
     },
     async session({ session, token }) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { getUserById, updateUser, completeOnboarding } from '@/lib/db/users'
+import { getUserById, updateUser } from '@/lib/db/users'
+import { completeAuthUserOnboarding } from '@/lib/supabase/auth-db'
 
 // GET /api/user - Get current user
 export async function GET() {
@@ -53,8 +54,8 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-// POST /api/user/complete-onboarding
-export async function POST(request: NextRequest) {
+// POST /api/user - Complete onboarding
+export async function POST() {
   try {
     const session = await auth()
     
@@ -62,9 +63,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     
-    const success = await completeOnboarding(session.user.id)
+    // Use the auth-db function that tries both ID and email
+    const success = await completeAuthUserOnboarding(
+      session.user.id,
+      session.user.email || undefined
+    )
     
-    return NextResponse.json({ success })
+    if (!success) {
+      return NextResponse.json({ error: 'Failed to complete onboarding' }, { status: 500 })
+    }
+    
+    return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error completing onboarding:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
