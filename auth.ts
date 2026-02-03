@@ -25,6 +25,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
         name: { label: "Name", type: "text" },
+        phone: { label: "Phone", type: "tel" },
         mode: { label: "Mode", type: "text" }, // 'login' or 'signup'
       },
       async authorize(credentials) {
@@ -36,6 +37,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const password = credentials.password as string
         const mode = (credentials.mode as string) || 'login'
         const providedName = (credentials.name as string) || email.split('@')[0]
+        const providedPhone = (credentials.phone as string) || ''
 
         try {
           // Check if user exists in database
@@ -71,7 +73,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                 console.error('Signup failed: User exists but password is wrong')
                 return null
               }
-              
+
               return {
                 id: existingUser.id,
                 email: existingUser.email,
@@ -85,6 +87,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               email,
               name: providedName,
               password, // Will be hashed in createAuthUser
+              phone: providedPhone,
             })
 
             if (newUser) {

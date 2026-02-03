@@ -8,10 +8,23 @@ import { useAppStore } from '../store';
 import { MUST_HAVE_OPTIONS, type LookingFor } from '../types';
 import { 
   ArrowRight, ArrowLeft, Home, Users, Heart, 
-  DollarSign, MapPin, Calendar, CheckCircle, Sparkles 
+  DollarSign, MapPin, Calendar, CheckCircle, Sparkles,
+  User, Phone, Briefcase, FileText
 } from 'lucide-react';
 
-const STEPS = [
+// Profile info step comes first for all users
+// Google users need: phone, age, bio, occupation
+// Email+Phone users need: age, bio, occupation
+const PROFILE_STEPS_GOOGLE = [
+  { id: 'profile-phone', title: 'Add your phone number' },
+  { id: 'profile-info', title: 'Tell us about yourself' },
+];
+
+const PROFILE_STEPS_EMAIL = [
+  { id: 'profile-info', title: 'Tell us about yourself' },
+];
+
+const PREFERENCE_STEPS = [
   { id: 'looking-for', title: 'What are you looking for?' },
   { id: 'budget', title: 'What\'s your budget?' },
   { id: 'location', title: 'Where do you want to live?' },
@@ -23,18 +36,32 @@ const STEPS = [
 export default function OnboardingPage() {
   const router = useRouter();
   const { data: session, update: updateSession } = useSession();
-  const { currentUser, updateUserPreferences, completeOnboarding } = useAppStore();
+  const { updateUserPreferences, completeOnboarding, setUser } = useAppStore();
 
-  // If onboarding is already complete (check session, not Zustand), redirect to main app
+  // Determine if user signed in with Google (needs phone) or email (already has phone)
+  const isGoogleUser = session?.user?.provider === 'google';
+  
+  // Build steps based on auth method
+  const PROFILE_STEPS = isGoogleUser ? PROFILE_STEPS_GOOGLE : PROFILE_STEPS_EMAIL;
+  const ALL_STEPS = [...PROFILE_STEPS, ...PREFERENCE_STEPS];
+
+  // If onboarding is already complete (check session), redirect to main app
   useEffect(() => {
     if (session?.user?.onboardingComplete) {
-      // Also sync Zustand
       completeOnboarding();
       router.push('/swipe/houses');
     }
   }, [session, completeOnboarding, router]);
   
   const [step, setStep] = useState(0);
+  
+  // Profile info state
+  const [phone, setPhone] = useState('');
+  const [age, setAge] = useState('');
+  const [bio, setBio] = useState('');
+  const [occupation, setOccupation] = useState('');
+  
+  // Preference state
   const [lookingFor, setLookingFor] = useState<LookingFor>('both');
   const [budgetMin, setBudgetMin] = useState(1000);
   const [budgetMax, setBudgetMax] = useState(3000);
@@ -46,19 +73,44 @@ export default function OnboardingPage() {
   const [niceToHaves, setNiceToHaves] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const currentStep = STEPS[step];
-  const isLastStep = step === STEPS.length - 1;
-  const progress = ((step + 1) / STEPS.length) * 100;
+  const currentStep = ALL_STEPS[step];
+  const isLastStep = step === ALL_STEPS.length - 1;
+  const progress = ((step + 1) / ALL_STEPS.length) * 100;
+
+  const formatPhoneNumber = (value: string) => {
+    const digits = value.replace(/\D/g, '');
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6, 10)}`;
+  };
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const formatted = formatPhoneNumber(e.target.value);
+    setPhone(formatted);
+  };
 
   // Function to complete onboarding in both local state and database
   const handleCompleteOnboarding = async () => {
     setIsSubmitting(true);
     
     try {
+      // Save profile info and preferences to database via API
+      const profileData: Record<string, unknown> = {
+        age: age ? parseInt(age) : undefined,
+        bio: bio || undefined,
+        occupation: occupation || undefined,
+      };
+      
+      // Add phone for Google users
+      if (isGoogleUser && phone) {
+        profileData.phone = phone.replace(/\D/g, '');
+      }
+      
       // Save to database via API
       await fetch('/api/user', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profileData),
       });
       
       // Update local state
@@ -75,6 +127,19 @@ export default function OnboardingPage() {
       router.push('/swipe/houses');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const canProceed = () => {
+    if (!currentStep) return false;
+    
+    switch (currentStep.id) {
+      case 'profile-phone':
+        return phone.replace(/\D/g, '').length === 10;
+      case 'profile-info':
+        return age && parseInt(age) >= 18 && parseInt(age) <= 120;
+      default:
+        return true;
     }
   };
 
@@ -141,7 +206,7 @@ export default function OnboardingPage() {
       {/* Progress Bar */}
       <div className="mb-6 relative z-10">
         <div className="flex items-center justify-between text-sm mb-2">
-          <span className="text-slate-400">Step {step + 1} of {STEPS.length}</span>
+          <span className="text-slate-400">Step {step + 1} of {ALL_STEPS.length}</span>
           <span className="text-purple-400 font-medium">{Math.round(progress)}%</span>
         </div>
         <div className="h-2 bg-dark-700 rounded-full overflow-hidden border border-dark-600">
@@ -168,7 +233,7 @@ export default function OnboardingPage() {
           className="text-2xl font-bold text-slate-100 flex-1"
           style={{ fontFamily: 'var(--font-bricolage)' }}
         >
-          {currentStep.title}
+          {currentStep?.title}
         </h1>
       </div>
 
@@ -182,8 +247,94 @@ export default function OnboardingPage() {
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.3 }}
           >
-            {/* Step 1: Looking For */}
-            {currentStep.id === 'looking-for' && (
+            {/* Profile Phone Step (Google users only) */}
+            {currentStep?.id === 'profile-phone' && (
+              <div className="space-y-6">
+                <div className="text-center mb-8">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <Phone className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">
+                    We need your phone number to help you connect with roommates
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    Phone Number
+                  </label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={handlePhoneChange}
+                    placeholder="(555) 555-5555"
+                    className="input text-lg"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Profile Info Step */}
+            {currentStep?.id === 'profile-info' && (
+              <div className="space-y-6">
+                <div className="text-center mb-6">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <User className="text-purple-400" size={32} />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    <Calendar size={14} className="inline mr-1" />
+                    Age *
+                  </label>
+                  <input
+                    type="number"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    placeholder="Your age"
+                    min="18"
+                    max="120"
+                    className="input"
+                    required
+                  />
+                  <p className="text-xs text-slate-500 mt-1">Must be 18 or older</p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    <Briefcase size={14} className="inline mr-1" />
+                    Occupation
+                  </label>
+                  <input
+                    type="text"
+                    value={occupation}
+                    onChange={(e) => setOccupation(e.target.value)}
+                    placeholder="e.g., Software Engineer, Student, Teacher"
+                    className="input"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    <FileText size={14} className="inline mr-1" />
+                    Bio
+                  </label>
+                  <textarea
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="Tell potential roommates a bit about yourself..."
+                    rows={4}
+                    maxLength={500}
+                    className="input resize-none"
+                  />
+                  <p className="text-xs text-slate-500 mt-1">{bio.length}/500 characters</p>
+                </div>
+              </div>
+            )}
+
+            {/* Step: Looking For */}
+            {currentStep?.id === 'looking-for' && (
               <div className="space-y-3">
                 {[
                   { value: 'house', icon: <Home size={24} />, title: 'Find a Home', desc: 'Browse available rentals' },
@@ -216,8 +367,8 @@ export default function OnboardingPage() {
               </div>
             )}
 
-            {/* Step 2: Budget */}
-            {currentStep.id === 'budget' && (
+            {/* Step: Budget */}
+            {currentStep?.id === 'budget' && (
               <div className="space-y-8">
                 <div className="text-center">
                   <div className="flex items-center justify-center gap-2 mb-2">
@@ -279,8 +430,8 @@ export default function OnboardingPage() {
               </div>
             )}
 
-            {/* Step 3: Location */}
-            {currentStep.id === 'location' && (
+            {/* Step: Location */}
+            {currentStep?.id === 'location' && (
               <div className="space-y-6">
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-2">
@@ -333,8 +484,8 @@ export default function OnboardingPage() {
               </div>
             )}
 
-            {/* Step 4: Move-in Date */}
-            {currentStep.id === 'move-in' && (
+            {/* Step: Move-in Date */}
+            {currentStep?.id === 'move-in' && (
               <div className="space-y-6">
                 <div className="text-center mb-8">
                   <Calendar className="mx-auto text-purple-400 mb-4" size={48} />
@@ -375,8 +526,8 @@ export default function OnboardingPage() {
               </div>
             )}
 
-            {/* Step 5: Must-haves */}
-            {currentStep.id === 'must-haves' && (
+            {/* Step: Must-haves */}
+            {currentStep?.id === 'must-haves' && (
               <div className="space-y-4">
                 <p className="text-slate-400 text-sm mb-4">
                   Select features you can't live without. We'll filter out listings that don't match.
@@ -400,8 +551,8 @@ export default function OnboardingPage() {
               </div>
             )}
 
-            {/* Step 6: Nice-to-haves */}
-            {currentStep.id === 'nice-to-haves' && (
+            {/* Step: Nice-to-haves */}
+            {currentStep?.id === 'nice-to-haves' && (
               <div className="space-y-4">
                 <p className="text-slate-400 text-sm mb-4">
                   <Sparkles size={14} className="inline text-purple-400" /> These help us rank listings but won't exclude them.
@@ -447,7 +598,7 @@ export default function OnboardingPage() {
       >
         <button
           onClick={handleNext}
-          disabled={isSubmitting}
+          disabled={isSubmitting || !canProceed()}
           className="btn btn-primary w-full py-4 disabled:opacity-70"
         >
           {isSubmitting ? (
@@ -471,7 +622,7 @@ export default function OnboardingPage() {
             </>
           )}
         </button>
-        {!isLastStep && (
+        {!isLastStep && step >= PROFILE_STEPS.length && (
           <button
             onClick={handleCompleteOnboarding}
             disabled={isSubmitting}

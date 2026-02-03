@@ -11,7 +11,6 @@ function AuthContent() {
   const initialMode = searchParams.get('mode') === 'login' ? 'login' : 'signup';
   
   const [mode, setMode] = useState<'signup' | 'login'>(initialMode);
-  const [authMethod, setAuthMethod] = useState<'email' | 'phone'>('email');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -28,14 +27,29 @@ function AuthContent() {
     setGoogleLoading(true);
     setError('');
     try {
-      // For Google, always redirect - middleware will handle where to send them
+      // For Google, redirect to onboarding to collect additional info (phone, age, bio, occupation)
       await signIn('google', {
-        callbackUrl: '/onboarding', // Middleware will redirect to app if onboarding is complete
+        callbackUrl: '/onboarding',
       });
     } catch {
       setError('An error occurred. Please try again.');
       setGoogleLoading(false);
     }
+  };
+
+  const formatPhoneNumber = (value: string) => {
+    // Remove all non-digits
+    const digits = value.replace(/\D/g, '');
+    
+    // Format as (XXX) XXX-XXXX
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6, 10)}`;
+  };
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const formatted = formatPhoneNumber(e.target.value);
+    setPhone(formatted);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -44,8 +58,16 @@ function AuthContent() {
     setLoading(true);
 
     // Basic validation
-    if (authMethod === 'email' && !email.includes('@')) {
+    if (!email.includes('@')) {
       setError('Please enter a valid email address');
+      setLoading(false);
+      return;
+    }
+
+    // Phone validation - must have 10 digits
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phoneDigits.length !== 10) {
+      setError('Please enter a valid 10-digit phone number');
       setLoading(false);
       return;
     }
@@ -63,11 +85,12 @@ function AuthContent() {
     }
 
     try {
-      // Sign in with credentials - pass mode and name for proper handling
+      // Sign in with credentials - pass mode, name, and phone for proper handling
       const result = await signIn('credentials', {
-        email: authMethod === 'email' ? email : phone,
+        email,
         password,
         name: mode === 'signup' ? name : '',
+        phone: phoneDigits,
         mode: mode,
         redirect: false,
       });
@@ -87,7 +110,7 @@ function AuthContent() {
       
       setLoading(false);
 
-      // Navigate to onboarding - middleware will redirect to app if onboarding complete
+      // Navigate to onboarding to collect additional info (age, bio, occupation)
       router.push('/onboarding');
     } catch {
       setError('An error occurred. Please try again.');
@@ -178,41 +201,8 @@ function AuthContent() {
         transition={{ delay: 0.1 }}
       >
         <div className="flex-1 h-px bg-dark-600" />
-        <span className="text-sm text-slate-500">or continue with</span>
+        <span className="text-sm text-slate-500">or continue with email & phone</span>
         <div className="flex-1 h-px bg-dark-600" />
-      </motion.div>
-
-      {/* Auth Method Toggle */}
-      <motion.div
-        className="flex bg-dark-800 rounded-xl p-1 mb-6 border border-dark-600 relative z-10"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
-      >
-        <button
-          type="button"
-          onClick={() => setAuthMethod('email')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg font-medium transition-all ${
-            authMethod === 'email' 
-              ? 'bg-dark-700 text-slate-100 shadow-sm' 
-              : 'text-slate-500 hover:text-slate-300'
-          }`}
-        >
-          <Mail size={18} />
-          Email
-        </button>
-        <button
-          type="button"
-          onClick={() => setAuthMethod('phone')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg font-medium transition-all ${
-            authMethod === 'phone' 
-              ? 'bg-dark-700 text-slate-100 shadow-sm' 
-              : 'text-slate-500 hover:text-slate-300'
-          }`}
-        >
-          <Phone size={18} />
-          Phone
-        </button>
       </motion.div>
 
       {/* Form */}
@@ -221,7 +211,7 @@ function AuthContent() {
         className="flex-1 flex flex-col relative z-10"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 0.2 }}
+        transition={{ delay: 0.15 }}
       >
         <div className="space-y-4 flex-1">
           {mode === 'signup' && (
@@ -240,35 +230,35 @@ function AuthContent() {
             </div>
           )}
 
-          {authMethod === 'email' ? (
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Email Address
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="input"
-                required
-              />
-            </div>
-          ) : (
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Phone Number
-              </label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="(555) 555-5555"
-                className="input"
-                required
-              />
-            </div>
-          )}
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">
+              <Mail size={14} className="inline mr-1" />
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="input"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">
+              <Phone size={14} className="inline mr-1" />
+              Phone Number
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={handlePhoneChange}
+              placeholder="(555) 555-5555"
+              className="input"
+              required
+            />
+          </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-2">

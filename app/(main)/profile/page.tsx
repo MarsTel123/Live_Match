@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import { useAppStore } from '../../store';
 import Header from '../../components/Header';
 import { 
@@ -14,8 +14,14 @@ import {
 
 export default function ProfilePage() {
   const router = useRouter();
+  const { data: session } = useSession();
   const { currentUser, logout, savedHomes, matches } = useAppStore();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  
+  // Get user data from session (preferred) or fall back to Zustand store
+  const userName = session?.user?.name || currentUser?.name || 'User';
+  const userEmail = session?.user?.email || currentUser?.email;
+  const userPhoto = session?.user?.image || currentUser?.photos?.[0];
 
   const handleLogout = async () => {
     // Clear Zustand store
@@ -80,15 +86,15 @@ export default function ProfilePage() {
           <div className="flex items-center gap-4 mb-6">
             <div className="relative">
               <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center overflow-hidden">
-                {currentUser?.photos[0] ? (
+                {userPhoto ? (
                   <img 
-                    src={currentUser.photos[0]} 
-                    alt={currentUser.name}
+                    src={userPhoto} 
+                    alt={userName}
                     className="w-full h-full object-cover"
                   />
                 ) : (
                   <span className="text-3xl text-purple-400">
-                    {currentUser?.name?.charAt(0) || '?'}
+                    {userName.charAt(0)}
                   </span>
                 )}
               </div>
@@ -101,9 +107,9 @@ export default function ProfilePage() {
                 className="text-xl font-bold text-slate-100"
                 style={{ fontFamily: 'var(--font-bricolage)' }}
               >
-                {currentUser?.name || 'User'}
+                {userName}
               </h2>
-              <p className="text-slate-400 text-sm">{currentUser?.email}</p>
+              <p className="text-slate-400 text-sm">{userEmail}</p>
             </div>
           </div>
 

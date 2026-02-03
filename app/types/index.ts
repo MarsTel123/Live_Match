@@ -30,6 +30,7 @@ export interface User {
   name: string;
   age?: number;
   bio?: string;
+  occupation?: string;
   photos: string[];
   preferences: UserPreferences;
   lifestyle?: LifestylePreferences;

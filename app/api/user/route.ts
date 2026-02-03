@@ -54,13 +54,32 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-// POST /api/user - Complete onboarding
-export async function POST() {
+// POST /api/user - Complete onboarding with optional profile data
+export async function POST(request: NextRequest) {
   try {
     const session = await auth()
     
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    
+    // Parse optional profile data from request body
+    let profileData: { age?: number; bio?: string; occupation?: string; phone?: string } = {}
+    try {
+      const body = await request.json()
+      profileData = {
+        age: body.age,
+        bio: body.bio,
+        occupation: body.occupation,
+        phone: body.phone,
+      }
+    } catch {
+      // No body or invalid JSON - that's okay, just complete onboarding
+    }
+    
+    // Update user profile if data provided
+    if (Object.values(profileData).some(v => v !== undefined)) {
+      await updateUser(session.user.id, profileData)
     }
     
     // Use the auth-db function that tries both ID and email

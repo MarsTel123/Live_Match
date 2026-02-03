@@ -17,7 +17,6 @@ const authRoutes = ['/auth']
 export default auth((req) => {
   const { nextUrl } = req
   const isLoggedIn = !!req.auth
-  const onboardingComplete = req.auth?.user?.onboardingComplete ?? false
 
   const isProtectedRoute = protectedRoutes.some(route => 
     nextUrl.pathname.startsWith(route)
@@ -31,11 +30,9 @@ export default auth((req) => {
     return NextResponse.redirect(new URL('/auth', nextUrl))
   }
 
-  // Redirect logged-in users away from auth pages
+  // Redirect logged-in users away from auth pages to main app
   if (isAuthRoute && isLoggedIn) {
-    // If onboarding is complete, go to main app; otherwise, go to onboarding
-    const destination = onboardingComplete ? '/swipe/houses' : '/onboarding'
-    return NextResponse.redirect(new URL(destination, nextUrl))
+    return NextResponse.redirect(new URL('/swipe/houses', nextUrl))
   }
 
   return NextResponse.next()

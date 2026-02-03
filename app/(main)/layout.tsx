@@ -28,12 +28,11 @@ export default function MainLayout({
     
     if (status === 'unauthenticated') {
       router.push('/auth');
-    } else if (session && !session.user?.onboardingComplete) {
-      router.push('/onboarding');
     }
-  }, [status, session, router]);
+    // No longer redirect to onboarding - users can skip it
+  }, [status, router]);
 
-  // Show loading while session is loading or user needs redirect
+  // Show loading while session is loading
   if (status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-dark-950">
@@ -42,7 +41,7 @@ export default function MainLayout({
     );
   }
 
-  if (status === 'unauthenticated' || !session?.user?.onboardingComplete) {
+  if (status === 'unauthenticated') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-dark-950">
         <div className="w-8 h-8 border-2 border-purple-500/30 border-t-purple-500 rounded-full animate-spin" />

@@ -41,6 +41,7 @@ export interface AuthUser {
   id: string
   email: string
   name: string
+  phone?: string
   photos?: string[]
   onboarding_complete?: boolean
   password_hash?: string
@@ -87,6 +88,7 @@ export async function createAuthUser(userData: {
   email: string
   name: string
   password?: string
+  phone?: string
   photos?: string[]
 }): Promise<AuthUser | null> {
   const supabase = getAuthSupabaseClient()
@@ -102,10 +104,14 @@ export async function createAuthUser(userData: {
     insertData.password_hash = await hashPassword(userData.password)
   }
   
+  if (userData.phone) {
+    insertData.phone = userData.phone
+  }
+  
   const { data, error } = await supabase
     .from('users')
     .insert(insertData)
-    .select('id, email, name, photos, onboarding_complete')
+    .select('id, email, name, photos, onboarding_complete, phone')
     .single()
   
   if (error) {
