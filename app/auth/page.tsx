@@ -3,8 +3,7 @@
 import { useState, Suspense } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { signIn } from 'next-auth/react';
-import { useAppStore, generateId } from '../store';
+import { signIn, useSession } from 'next-auth/react';
 import { Mail, Phone, ArrowRight, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 
 function AuthContent() {
@@ -23,24 +22,16 @@ function AuthContent() {
   const [error, setError] = useState('');
 
   const router = useRouter();
-  const { setUser, onboardingComplete } = useAppStore();
+  const { update: updateSession } = useSession();
 
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
     setError('');
     try {
-      const result = await signIn('google', {
-        callbackUrl: onboardingComplete ? '/swipe/houses' : '/onboarding',
-        redirect: false,
+      // For Google, always redirect - middleware will handle where to send them
+      await signIn('google', {
+        callbackUrl: '/onboarding', // Middleware will redirect to app if onboarding is complete
       });
-      
-      if (result?.error) {
-        setError('Failed to sign in with Google. Please try again.');
-        setGoogleLoading(false);
-      } else if (result?.url) {
-        // Redirect on success
-        router.push(result.url);
-      }
     } catch {
       setError('An error occurred. Please try again.');
       setGoogleLoading(false);
@@ -72,48 +63,32 @@ function AuthContent() {
     }
 
     try {
-      // Sign in with credentials
+      // Sign in with credentials - pass mode and name for proper handling
       const result = await signIn('credentials', {
         email: authMethod === 'email' ? email : phone,
         password,
+        name: mode === 'signup' ? name : '',
+        mode: mode,
         redirect: false,
       });
 
       if (result?.error) {
-        setError('Invalid credentials. Please try again.');
+        if (mode === 'login') {
+          setError('No account found with this email. Please sign up first.');
+        } else {
+          setError('Failed to create account. Please try again.');
+        }
         setLoading(false);
         return;
       }
 
-      // Create user for local state (in real app, this would come from DB)
-      const newUser = {
-        id: generateId(),
-        email: authMethod === 'email' ? email : '',
-        phone: authMethod === 'phone' ? phone : undefined,
-        name: mode === 'signup' ? name : 'User',
-        photos: [],
-        preferences: {
-          lookingFor: 'both' as const,
-          budgetMin: 1000,
-          budgetMax: 3000,
-          locationRadius: 10,
-          moveInDate: new Date().toISOString(),
-          mustHaves: [],
-          niceToHaves: [],
-          preferredNeighborhoods: [],
-        },
-        createdAt: new Date().toISOString(),
-      };
-
-      setUser(newUser);
+      // Trigger session update to get fresh user data
+      await updateSession();
+      
       setLoading(false);
 
-      // Navigate to onboarding or main app
-      if (onboardingComplete) {
-        router.push('/swipe/houses');
-      } else {
-        router.push('/onboarding');
-      }
+      // Navigate to onboarding - middleware will redirect to app if onboarding complete
+      router.push('/onboarding');
     } catch {
       setError('An error occurred. Please try again.');
       setLoading(false);

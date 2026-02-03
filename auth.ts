@@ -18,12 +18,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
     }),
-    // Keep credentials provider for email/password login
+    // Credentials provider for email/password login and signup
     Credentials({
       name: "credentials",
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        name: { label: "Name", type: "text" },
+        mode: { label: "Mode", type: "text" }, // 'login' or 'signup'
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
@@ -31,49 +33,61 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
         
         const email = credentials.email as string
-        const name = email.split('@')[0]
+        const mode = (credentials.mode as string) || 'login'
+        const providedName = (credentials.name as string) || email.split('@')[0]
         
         try {
           // Check if user exists in database
-          let user = await getAuthUserByEmail(email)
+          const existingUser = await getAuthUserByEmail(email)
           
-          if (user) {
+          if (mode === 'login') {
+            // LOGIN MODE: User must exist
+            if (!existingUser) {
+              console.error('Login failed: User not found')
+              return null // This will show "Invalid credentials"
+            }
+            
             // User exists, return their data
             // In production, you would verify password here
             return {
-              id: user.id,
-              email: user.email,
-              name: user.name,
-              image: user.photos?.[0] || null,
+              id: existingUser.id,
+              email: existingUser.email,
+              name: existingUser.name,
+              image: existingUser.photos?.[0] || null,
             }
-          }
-          
-          // Create new user in database
-          user = await createAuthUser({
-            email,
-            name,
-          })
-          
-          if (user) {
-            return {
-              id: user.id,
-              email: user.email,
-              name: user.name,
-              image: null,
+          } else {
+            // SIGNUP MODE: Create user if doesn't exist
+            if (existingUser) {
+              // User already exists - just sign them in
+              return {
+                id: existingUser.id,
+                email: existingUser.email,
+                name: existingUser.name,
+                image: existingUser.photos?.[0] || null,
+              }
             }
+            
+            // Create new user in database
+            const newUser = await createAuthUser({
+              email,
+              name: providedName,
+            })
+            
+            if (newUser) {
+              return {
+                id: newUser.id,
+                email: newUser.email,
+                name: newUser.name,
+                image: null,
+              }
+            }
+            
+            console.error('Signup failed: Could not create user')
+            return null
           }
         } catch (error) {
           console.error('Database error during credentials auth:', error)
-        }
-        
-        // Fallback: Allow sign-in with generated ID if database is unavailable
-        // User will be synced to database on next successful connection
-        console.warn('Using fallback auth - database unavailable')
-        return {
-          id: generateFallbackId(),
-          email,
-          name,
-          image: null,
+          return null
         }
       },
     }),
