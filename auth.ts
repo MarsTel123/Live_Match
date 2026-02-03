@@ -123,8 +123,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.provider = account.provider
       }
       
-      // Fetch user data from database on sign in or session update
-      if ((trigger === 'signIn' || trigger === 'update') && token.id) {
+      // Fetch user data from database on sign in, session update, or if onboardingComplete is not set
+      const shouldFetchFromDb = 
+        trigger === 'signIn' || 
+        trigger === 'update' || 
+        token.onboardingComplete === undefined
+      
+      if (shouldFetchFromDb && token.id) {
         try {
           const dbUser = await getAuthUserById(token.id as string)
           
@@ -132,9 +137,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             token.name = dbUser.name
             token.picture = dbUser.photos?.[0] || null
             token.onboardingComplete = dbUser.onboarding_complete ?? false
+          } else {
+            // User not found in DB (possibly using fallback ID)
+            // Default to false so they go through onboarding
+            token.onboardingComplete = token.onboardingComplete ?? false
           }
         } catch (error) {
           console.error('Error refreshing user data:', error)
+          // On error, keep existing value or default to false
+          token.onboardingComplete = token.onboardingComplete ?? false
         }
       }
       
