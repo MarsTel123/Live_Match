@@ -10,7 +10,7 @@ import {
   Send, MoreVertical, Flag, Ban, Home, 
   ArrowLeft, Info, DollarSign, MapPin, Calendar 
 } from 'lucide-react';
-import type { Roommate } from '../../../types';
+import type { Roommate, House } from '../../../types';
 
 export default function ChatPage() {
   const params = useParams();
@@ -46,7 +46,7 @@ export default function ChatPage() {
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
   // Get saved homes to share
-  const savedHomes = getSavedHousesList();
+  const savedHomes: House[] = getSavedHousesList();
 
   // Mark messages as read on mount
   useEffect(() => {
@@ -79,7 +79,7 @@ export default function ChatPage() {
   const shareHome = (homeId: string) => {
     const home = savedHomes.find(h => h.id === homeId);
     if (home) {
-      sendMessage(matchId, `🏠 Check out this place: ${home.neighborhood} - $${home.rent}/mo`);
+      sendMessage(matchId, `🏠 Check out this place: ${home.city} - $${home.rent}/mo`);
     }
   };
 

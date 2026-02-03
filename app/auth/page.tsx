@@ -31,15 +31,18 @@ function AuthContent() {
     try {
       const result = await signIn('google', {
         callbackUrl: onboardingComplete ? '/swipe/houses' : '/onboarding',
-        redirect: true,
+        redirect: false,
       });
       
       if (result?.error) {
         setError('Failed to sign in with Google. Please try again.');
+        setGoogleLoading(false);
+      } else if (result?.url) {
+        // Redirect on success
+        router.push(result.url);
       }
     } catch {
       setError('An error occurred. Please try again.');
-    } finally {
       setGoogleLoading(false);
     }
   };

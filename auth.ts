@@ -1,6 +1,7 @@
 import NextAuth from "next-auth"
 import Google from "next-auth/providers/google"
 import Credentials from "next-auth/providers/credentials"
+import { getAuthUserByEmail, getAuthUserById, createAuthUser } from "@/lib/supabase/auth-db"
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -16,38 +17,112 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        // In production, validate against your database
-        // For now, we'll accept any valid-looking credentials
         if (!credentials?.email || !credentials?.password) {
           return null
         }
         
-        // This is a placeholder - replace with actual database lookup
-        const user = {
-          id: `user-${Date.now()}`,
-          email: credentials.email as string,
-          name: (credentials.email as string).split('@')[0],
-          image: null,
+        try {
+          const email = credentials.email as string
+          
+          // Check if user exists in database
+          let user = await getAuthUserByEmail(email)
+          
+          if (user) {
+            // User exists, return their data
+            // In production, you would verify password here
+            return {
+              id: user.id,
+              email: user.email,
+              name: user.name,
+              image: user.photos?.[0] || null,
+            }
+          }
+          
+          // Create new user in database
+          user = await createAuthUser({
+            email,
+            name: email.split('@')[0],
+          })
+          
+          if (!user) {
+            return null
+          }
+          
+          return {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            image: null,
+          }
+        } catch (error) {
+          console.error('Auth error:', error)
+          return null
         }
-        
-        return user
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user, account }) {
+    async signIn({ user, account }) {
+      // For OAuth providers (Google), create/update user in Supabase
+      if (account?.provider === 'google' && user.email) {
+        try {
+          // Check if user exists
+          let existingUser = await getAuthUserByEmail(user.email)
+          
+          if (!existingUser) {
+            // Create new user
+            existingUser = await createAuthUser({
+              email: user.email,
+              name: user.name || user.email.split('@')[0],
+              photos: user.image ? [user.image] : [],
+            })
+            
+            if (!existingUser) {
+              console.error('Failed to create OAuth user')
+              return false
+            }
+          }
+          
+          // Update user object with database ID
+          user.id = existingUser.id
+        } catch (error) {
+          console.error('OAuth signIn error:', error)
+          return false
+        }
+      }
+      
+      return true
+    },
+    async jwt({ token, user, account, trigger }) {
       if (user) {
         token.id = user.id
       }
       if (account) {
         token.provider = account.provider
       }
+      
+      // Refresh user data from database on session update
+      if (trigger === 'update' && token.id) {
+        try {
+          const dbUser = await getAuthUserById(token.id as string)
+          
+          if (dbUser) {
+            token.name = dbUser.name
+            token.picture = dbUser.photos?.[0] || null
+            token.onboardingComplete = dbUser.onboarding_complete
+          }
+        } catch (error) {
+          console.error('Error refreshing user data:', error)
+        }
+      }
+      
       return token
     },
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string
         session.user.provider = token.provider as string
+        session.user.onboardingComplete = token.onboardingComplete as boolean
       }
       return session
     },
@@ -70,6 +145,7 @@ declare module "next-auth" {
       email?: string | null
       image?: string | null
       provider?: string
+      onboardingComplete?: boolean
     }
   }
 }

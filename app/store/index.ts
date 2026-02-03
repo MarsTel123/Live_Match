@@ -55,7 +55,7 @@ interface AppState {
   
   // Roommate actions
   setRoommates: (roommates: Roommate[]) => void;
-  likeRoommate: (roommateId: string) => void;
+  likeRoommate: (roommateId: string) => boolean;
   passRoommate: (roommateId: string) => void;
   addMatch: (match: Match) => void;
   
