@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { signIn, useSession } from 'next-auth/react';
 import { Mail, Phone, ArrowRight, ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { VerificationModal } from '../components';
 
 function AuthContent() {
   const searchParams = useSearchParams();
@@ -19,6 +20,7 @@ function AuthContent() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showVerification, setShowVerification] = useState(false);
 
   const router = useRouter();
   const { update: updateSession } = useSession();
@@ -110,12 +112,27 @@ function AuthContent() {
       
       setLoading(false);
 
-      // Navigate to onboarding to collect additional info (age, bio, occupation)
-      router.push('/onboarding');
+      // For signup, show verification modal before proceeding
+      if (mode === 'signup') {
+        setShowVerification(true);
+      } else {
+        // For login, go directly to onboarding/main app
+        router.push('/onboarding');
+      }
     } catch {
       setError('An error occurred. Please try again.');
       setLoading(false);
     }
+  };
+
+  const handleVerificationComplete = () => {
+    setShowVerification(false);
+    router.push('/onboarding');
+  };
+
+  const handleVerificationSkip = () => {
+    setShowVerification(false);
+    router.push('/onboarding');
   };
 
   return (
@@ -335,6 +352,15 @@ function AuthContent() {
           </p>
         </div>
       </motion.form>
+
+      {/* Verification Modal */}
+      <VerificationModal
+        isOpen={showVerification}
+        onClose={handleVerificationSkip}
+        onVerified={handleVerificationComplete}
+        email={email}
+        phone={phone.replace(/\D/g, '')}
+      />
     </div>
   );
 }

@@ -9,8 +9,9 @@ import { MUST_HAVE_OPTIONS, type LookingFor } from '../types';
 import { 
   ArrowRight, ArrowLeft, Home, Users, Heart, 
   DollarSign, MapPin, Calendar, CheckCircle, Sparkles,
-  User, Phone, Briefcase, FileText
+  User, Phone, Briefcase, FileText, ShieldCheck
 } from 'lucide-react';
+import { VerificationModal } from '../components';
 
 // Profile info step comes first for all users
 // Google users need: phone, age, bio, occupation
@@ -72,6 +73,8 @@ export default function OnboardingPage() {
   const [mustHaves, setMustHaves] = useState<string[]>([]);
   const [niceToHaves, setNiceToHaves] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showVerification, setShowVerification] = useState(false);
+  const [phoneVerified, setPhoneVerified] = useState(false);
 
   const currentStep = ALL_STEPS[step];
   const isLastStep = step === ALL_STEPS.length - 1;
@@ -263,13 +266,41 @@ export default function OnboardingPage() {
                   <label className="block text-sm font-medium text-slate-300 mb-2">
                     Phone Number
                   </label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={handlePhoneChange}
-                    placeholder="(555) 555-5555"
-                    className="input text-lg"
-                  />
+                  <div className="flex gap-3">
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={handlePhoneChange}
+                      placeholder="(555) 555-5555"
+                      className="input text-lg flex-1"
+                    />
+                    {phone.replace(/\D/g, '').length === 10 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowVerification(true)}
+                        className={`btn ${phoneVerified ? 'bg-emerald-600 text-white' : 'btn-secondary'} whitespace-nowrap`}
+                        disabled={phoneVerified}
+                      >
+                        {phoneVerified ? (
+                          <>
+                            <CheckCircle size={18} />
+                            Verified
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck size={18} />
+                            Verify
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                  {phoneVerified && (
+                    <p className="text-xs text-emerald-400 mt-2 flex items-center gap-1">
+                      <CheckCircle size={12} />
+                      Your phone number has been verified
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -632,6 +663,18 @@ export default function OnboardingPage() {
           </button>
         )}
       </motion.div>
+
+      {/* Verification Modal for phone */}
+      <VerificationModal
+        isOpen={showVerification}
+        onClose={() => setShowVerification(false)}
+        onVerified={() => {
+          setPhoneVerified(true);
+          setShowVerification(false);
+        }}
+        phone={phone.replace(/\D/g, '')}
+        defaultType="phone"
+      />
     </div>
   );
 }
