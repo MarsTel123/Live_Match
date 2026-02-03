@@ -101,15 +101,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.provider = account.provider
       }
       
-      // Refresh user data from database on session update
-      if (trigger === 'update' && token.id) {
+      // Fetch user data from database on sign in or session update
+      if ((trigger === 'signIn' || trigger === 'update') && token.id) {
         try {
           const dbUser = await getAuthUserById(token.id as string)
           
           if (dbUser) {
             token.name = dbUser.name
             token.picture = dbUser.photos?.[0] || null
-            token.onboardingComplete = dbUser.onboarding_complete
+            token.onboardingComplete = dbUser.onboarding_complete ?? false
           }
         } catch (error) {
           console.error('Error refreshing user data:', error)
