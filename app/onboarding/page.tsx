@@ -12,6 +12,8 @@ import {
   User, Phone, Briefcase, FileText, ShieldCheck
 } from 'lucide-react';
 import { VerificationModal } from '../components';
+import LocationMap from '../components/LocationMap';
+import type { SearchLocation } from '../types';
 
 // Profile info step comes first for all users
 // Google users need: phone, age, bio, occupation
@@ -67,7 +69,7 @@ export default function OnboardingPage() {
   const [budgetMin, setBudgetMin] = useState(1000);
   const [budgetMax, setBudgetMax] = useState(3000);
   const [locationRadius, setLocationRadius] = useState(10);
-  const [location, setLocation] = useState('');
+  const [searchLocation, setSearchLocation] = useState<SearchLocation | null>(null);
   const [neighborhoods, setNeighborhoods] = useState<string[]>([]);
   const [moveInDate, setMoveInDate] = useState('');
   const [mustHaves, setMustHaves] = useState<string[]>([]);
@@ -154,6 +156,7 @@ export default function OnboardingPage() {
         budgetMin,
         budgetMax,
         locationRadius,
+        searchLocation,
         moveInDate: moveInDate || new Date().toISOString(),
         mustHaves,
         niceToHaves,
@@ -187,19 +190,6 @@ export default function OnboardingPage() {
     }
   };
 
-  const addNeighborhood = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && location.trim()) {
-      e.preventDefault();
-      if (!neighborhoods.includes(location.trim())) {
-        setNeighborhoods([...neighborhoods, location.trim()]);
-      }
-      setLocation('');
-    }
-  };
-
-  const removeNeighborhood = (hood: string) => {
-    setNeighborhoods(neighborhoods.filter(n => n !== hood));
-  };
 
   return (
     <div className="min-h-screen flex flex-col px-6 py-8 bg-gradient-radial pattern-grid relative">
@@ -464,40 +454,18 @@ export default function OnboardingPage() {
             {/* Step: Location */}
             {currentStep?.id === 'location' && (
               <div className="space-y-6">
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    <MapPin size={16} className="inline mr-1" />
-                    Add neighborhoods or areas
-                  </label>
-                  <input
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    onKeyDown={addNeighborhood}
-                    placeholder="Type and press Enter (e.g., Downtown, Midtown)"
-                    className="input"
-                  />
-                  <p className="text-xs text-slate-500 mt-1">Press Enter to add each neighborhood</p>
-                </div>
+                {/* Map with Address Search */}
+                <LocationMap
+                  value={searchLocation}
+                  onChange={(location) => setSearchLocation(location)}
+                  radius={locationRadius}
+                  placeholder="Search for an address or city..."
+                />
 
-                {neighborhoods.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {neighborhoods.map((hood) => (
-                      <span
-                        key={hood}
-                        className="tag tag-purple cursor-pointer"
-                        onClick={() => removeNeighborhood(hood)}
-                      >
-                        {hood}
-                        <span className="ml-1">&times;</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div>
+                {/* Search Radius Slider */}
+                <div className="card p-4">
                   <label className="block text-sm font-medium text-slate-300 mb-3">
-                    Search radius: {locationRadius} miles
+                    Search radius: <span className="text-purple-400">{locationRadius} miles</span>
                   </label>
                   <input
                     type="range"
@@ -509,6 +477,7 @@ export default function OnboardingPage() {
                   />
                   <div className="flex justify-between text-xs text-slate-500 mt-1">
                     <span>1 mi</span>
+                    <span>25 mi</span>
                     <span>50 mi</span>
                   </div>
                 </div>

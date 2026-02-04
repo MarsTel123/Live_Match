@@ -7,6 +7,7 @@ export { default as ReportModal } from './ReportModal';
 export { default as EmptyState } from './EmptyState';
 export { default as VerificationModal } from './VerificationModal';
 export { default as LocationSearch } from './LocationSearch';
+export { default as LocationMap } from './LocationMap';
 export { default as GoogleMapsLoader } from './GoogleMapsLoader';
 
 // Re-export types
