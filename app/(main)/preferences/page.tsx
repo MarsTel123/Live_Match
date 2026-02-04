@@ -5,7 +5,8 @@ import { motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '../../store';
 import Header from '../../components/Header';
-import { MUST_HAVE_OPTIONS, type LookingFor } from '../../types';
+import LocationSearch from '../../components/LocationSearch';
+import { MUST_HAVE_OPTIONS, type LookingFor, type SearchLocation } from '../../types';
 import { 
   ArrowLeft, Save, Home, Users, Heart, 
   DollarSign, MapPin, Calendar, CheckCircle, Sparkles 
@@ -19,6 +20,9 @@ export default function PreferencesPage() {
   const [budgetMin, setBudgetMin] = useState(currentUser?.preferences.budgetMin || 1000);
   const [budgetMax, setBudgetMax] = useState(currentUser?.preferences.budgetMax || 3000);
   const [locationRadius, setLocationRadius] = useState(currentUser?.preferences.locationRadius || 10);
+  const [searchLocation, setSearchLocation] = useState<SearchLocation | null>(
+    currentUser?.preferences.searchLocation || null
+  );
   const [moveInDate, setMoveInDate] = useState(
     currentUser?.preferences.moveInDate 
       ? new Date(currentUser.preferences.moveInDate).toISOString().split('T')[0]
@@ -36,6 +40,7 @@ export default function PreferencesPage() {
       budgetMin,
       budgetMax,
       locationRadius,
+      searchLocation,
       moveInDate: moveInDate || new Date().toISOString(),
       mustHaves,
       niceToHaves,
@@ -181,10 +186,26 @@ export default function PreferencesPage() {
             <MapPin size={20} className="text-purple-400" />
             Location
           </h2>
-          <div className="card p-4 space-y-4">
+          <div className="card p-4 space-y-5">
+            {/* Search Location */}
+            <div>
+              <label className="text-sm text-slate-400 mb-2 block">
+                Search center
+              </label>
+              <LocationSearch
+                value={searchLocation}
+                onChange={(location) => setSearchLocation(location)}
+                placeholder="Search for an address or city..."
+              />
+              <p className="text-xs text-slate-500 mt-2">
+                We'll show you homes within your search radius of this location
+              </p>
+            </div>
+
+            {/* Search Radius */}
             <div>
               <label className="text-sm text-slate-400">
-                Search radius: {locationRadius} miles
+                Search radius: <span className="text-purple-400 font-medium">{locationRadius} miles</span>
               </label>
               <input
                 type="range"
@@ -192,11 +213,20 @@ export default function PreferencesPage() {
                 max="50"
                 value={locationRadius}
                 onChange={(e) => setLocationRadius(parseInt(e.target.value))}
-                className="w-full mt-1"
+                className="w-full mt-2"
               />
+              <div className="flex justify-between text-xs text-slate-500 mt-1">
+                <span>1 mi</span>
+                <span>25 mi</span>
+                <span>50 mi</span>
+              </div>
             </div>
+
+            {/* Preferred Neighborhoods */}
             <div>
-              <label className="text-sm text-slate-400 mb-2 block">Preferred neighborhoods</label>
+              <label className="text-sm text-slate-400 mb-2 block">
+                Preferred neighborhoods <span className="text-slate-500">(optional)</span>
+              </label>
               <div className="flex gap-2 mb-2">
                 <input
                   type="text"

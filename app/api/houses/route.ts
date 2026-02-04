@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { getAvailableHouses, createHouse } from '@/lib/db/houses'
+import { filterByRadius } from '@/lib/geo'
 
 // GET /api/houses - Get available houses for swiping
 export async function GET(request: NextRequest) {
@@ -19,6 +20,11 @@ export async function GET(request: NextRequest) {
     const petFriendly = searchParams.get('petFriendly')
     const limit = searchParams.get('limit')
     
+    // Location filtering params
+    const lat = searchParams.get('lat')
+    const lng = searchParams.get('lng')
+    const radius = searchParams.get('radius')
+    
     const filters = {
       budgetMin: budgetMin ? parseInt(budgetMin) : undefined,
       budgetMax: budgetMax ? parseInt(budgetMax) : undefined,
@@ -27,11 +33,41 @@ export async function GET(request: NextRequest) {
       petFriendly: petFriendly ? petFriendly === 'true' : undefined,
     }
     
-    const houses = await getAvailableHouses(
+    // Fetch more houses if location filtering is active
+    // since we'll filter them down by distance
+    const fetchLimit = (lat && lng && radius) 
+      ? Math.max(100, (limit ? parseInt(limit) : 20) * 3) 
+      : (limit ? parseInt(limit) : 20)
+    
+    let houses = await getAvailableHouses(
       session.user.id,
       filters,
-      limit ? parseInt(limit) : 20
+      fetchLimit
     )
+    
+    // Apply location-based filtering if coordinates provided
+    if (lat && lng && radius) {
+      const centerLat = parseFloat(lat)
+      const centerLng = parseFloat(lng)
+      const radiusMiles = parseFloat(radius)
+      
+      if (!isNaN(centerLat) && !isNaN(centerLng) && !isNaN(radiusMiles)) {
+        // Filter and sort by distance
+        const housesWithDistance = filterByRadius(
+          houses.map(h => ({
+            ...h,
+            latitude: h.latitude,
+            longitude: h.longitude,
+          })),
+          centerLat,
+          centerLng,
+          radiusMiles
+        )
+        
+        // Apply limit after filtering
+        houses = housesWithDistance.slice(0, limit ? parseInt(limit) : 20)
+      }
+    }
     
     return NextResponse.json({ houses })
   } catch (error) {

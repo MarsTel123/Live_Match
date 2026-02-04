@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '../../../store';
 import Header from '../../../components/Header';
 import SwipeCard from '../../../components/SwipeCard';
 import EmptyState from '../../../components/EmptyState';
-import { Home, RefreshCw, Sparkles } from 'lucide-react';
+import { Home, RefreshCw, Sparkles, MapPin } from 'lucide-react';
 import type { House } from '../../../types';
+import { calculateDistance } from '../../../../lib/geo';
 
 // Demo houses - in real app, these would come from an API
 const DEMO_HOUSES: House[] = [
@@ -219,11 +220,36 @@ export default function SwipeHousesPage() {
     }
   }, [houses.length, setHouses]);
 
+  // Filter and sort houses by location
+  const locationFilteredHouses = useMemo(() => {
+    const unseen = getUnseenHouses();
+    const prefs = currentUser?.preferences;
+    
+    if (!prefs?.searchLocation?.latitude || !prefs?.searchLocation?.longitude) {
+      // No location set, return all houses
+      return unseen;
+    }
+    
+    const { latitude: centerLat, longitude: centerLng } = prefs.searchLocation;
+    const radius = prefs.locationRadius || 10;
+    
+    // Add distance and filter
+    return unseen
+      .map(house => ({
+        ...house,
+        distance: house.latitude && house.longitude
+          ? calculateDistance(centerLat, centerLng, house.latitude, house.longitude)
+          : Infinity,
+      }))
+      .filter(house => house.distance <= radius)
+      .sort((a, b) => a.distance - b.distance);
+  }, [getUnseenHouses, currentUser?.preferences]);
+
   // Update unseen houses when houses or swipes change
   useEffect(() => {
-    setUnseenHouses(getUnseenHouses());
+    setUnseenHouses(locationFilteredHouses);
     setCurrentIndex(0);
-  }, [houses, getUnseenHouses]);
+  }, [locationFilteredHouses]);
 
   const currentHouse = unseenHouses[currentIndex];
 
@@ -242,11 +268,22 @@ export default function SwipeHousesPage() {
     }, 300);
   }, [currentHouse, saveHome, passHouse]);
 
-  const getMatchReasons = (house: House): string[] => {
+  const getMatchReasons = (house: House & { distance?: number }): string[] => {
     const reasons: string[] = [];
     const prefs = currentUser?.preferences;
     
     if (!prefs) return reasons;
+
+    // Add distance info if available
+    if (house.distance !== undefined && house.distance !== Infinity && prefs.searchLocation) {
+      if (house.distance < 1) {
+        reasons.push('Less than 1 mi away');
+      } else if (house.distance < 5) {
+        reasons.push(`${house.distance.toFixed(1)} mi away`);
+      } else {
+        reasons.push(`${Math.round(house.distance)} mi away`);
+      }
+    }
 
     if (house.rent >= prefs.budgetMin && house.rent <= prefs.budgetMax) {
       reasons.push('Within budget');
@@ -279,11 +316,30 @@ export default function SwipeHousesPage() {
     setUnseenHouses([...DEMO_HOUSES]);
   };
 
+  const hasLocationFilter = Boolean(currentUser?.preferences?.searchLocation);
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header showFilter showNotifications />
 
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-6">
+        {/* Location Filter Badge */}
+        {hasLocationFilter && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-4 px-4 py-2 bg-purple-600/20 border border-purple-500/30 rounded-full flex items-center gap-2"
+          >
+            <MapPin size={14} className="text-purple-400" />
+            <span className="text-sm text-purple-300">
+              Within {currentUser?.preferences?.locationRadius || 10} mi of{' '}
+              <span className="font-medium">
+                {currentUser?.preferences?.searchLocation?.city || 'your location'}
+              </span>
+            </span>
+          </motion.div>
+        )}
+
         {unseenHouses.length > 0 ? (
           <>
             {/* Card Stack */}
@@ -326,8 +382,12 @@ export default function SwipeHousesPage() {
         ) : (
           <EmptyState
             icon={<Home size={40} />}
-            title="No more homes"
-            description="You've seen all available homes. Check your saved list or come back later for new listings."
+            title={hasLocationFilter ? "No homes in this area" : "No more homes"}
+            description={
+              hasLocationFilter 
+                ? `No homes found within ${currentUser?.preferences?.locationRadius || 10} miles of your location. Try expanding your search radius in preferences.`
+                : "You've seen all available homes. Check your saved list or come back later for new listings."
+            }
             action={{
               label: 'Reset & Browse Again',
               onClick: resetSwipes,

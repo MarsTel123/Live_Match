@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Bricolage_Grotesque } from "next/font/google";
 import { Providers } from "./providers";
+import GoogleMapsLoader from "./components/GoogleMapsLoader";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -41,6 +42,7 @@ export default function RootLayout({
         style={{ fontFamily: "var(--font-jakarta), system-ui, sans-serif" }}
       >
         <Providers>
+          <GoogleMapsLoader />
           <div className="min-h-screen min-h-[100dvh] bg-gradient-dark pattern-grid">
             {children}
           </div>

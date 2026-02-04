@@ -2,11 +2,21 @@
 
 export type LookingFor = 'house' | 'roommate' | 'both';
 
+export interface SearchLocation {
+  address: string;
+  latitude: number;
+  longitude: number;
+  city?: string;
+  state?: string;
+  country?: string;
+}
+
 export interface UserPreferences {
   lookingFor: LookingFor;
   budgetMin: number;
   budgetMax: number;
   locationRadius: number; // in miles
+  searchLocation?: SearchLocation | null; // User's selected search center
   moveInDate: string;
   mustHaves: string[];
   niceToHaves: string[];
