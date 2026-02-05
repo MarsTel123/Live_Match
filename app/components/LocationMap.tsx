@@ -70,10 +70,17 @@ export default function LocationMap({
 
         if (mapInstanceRef.current) return; // Already initialized
 
+        // Initialize Places services first
+        if (window.google.maps.places) {
+          autocompleteService.current = new window.google.maps.places.AutocompleteService();
+          const dummyDiv = document.createElement('div');
+          placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
+          console.log('Places API initialized successfully');
+        } else {
+          console.warn('Places API not available - enable it in Google Cloud Console');
+        }
+        
         setIsGoogleLoaded(true);
-        autocompleteService.current = new window.google.maps.places.AutocompleteService();
-        const dummyDiv = document.createElement('div');
-        placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
 
         // Create map with default Google Maps style (no custom styles)
         const center = value 
@@ -259,9 +266,21 @@ export default function LocationMap({
   }, []);
 
   const searchPredictions = useCallback(async (input: string) => {
-    if (!autocompleteService.current || input.length < 2) {
+    if (input.length < 2) {
       setPredictions([]);
       setIsOpen(false);
+      return;
+    }
+
+    // Try to initialize autocomplete service if not already done
+    if (!autocompleteService.current && window.google?.maps?.places) {
+      autocompleteService.current = new window.google.maps.places.AutocompleteService();
+      const dummyDiv = document.createElement('div');
+      placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
+    }
+
+    if (!autocompleteService.current) {
+      console.error('Autocomplete service not available. Please enable Places API.');
       return;
     }
 
@@ -273,10 +292,10 @@ export default function LocationMap({
           autocompleteService.current!.getPlacePredictions(
             {
               input,
-              types: ['geocode', 'establishment'],
-              componentRestrictions: { country: 'us' },
+              types: ['geocode'],
             },
             (predictions, status) => {
+              console.log('Places API response:', status, predictions?.length || 0, 'results');
               if (status === google.maps.places.PlacesServiceStatus.OK && predictions) {
                 resolve(predictions);
               } else if (status === google.maps.places.PlacesServiceStatus.ZERO_RESULTS) {
@@ -304,16 +323,17 @@ export default function LocationMap({
     const val = e.target.value;
     setInputValue(val);
 
-    if (!isGoogleLoaded) {
-      console.log('Google Maps not loaded yet');
-      return;
-    }
-
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
 
     if (val.length >= 2) {
+      // Check if Google Maps is available (either via state or directly)
+      if (!isGoogleLoaded && !window.google?.maps?.places) {
+        console.log('Waiting for Google Maps to load...');
+        return;
+      }
+      
       debounceTimer.current = setTimeout(() => {
         searchPredictions(val);
       }, 300);
@@ -421,7 +441,7 @@ export default function LocationMap({
         <div className="relative">
           <Search
             size={18}
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 pointer-events-none"
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-purple-400 pointer-events-none z-10"
           />
 
           <input
@@ -433,7 +453,7 @@ export default function LocationMap({
               if (predictions.length > 0) setIsOpen(true);
             }}
             placeholder={placeholder}
-            className="input pl-11 pr-24"
+            className="w-full py-3.5 px-4 pl-12 pr-24 bg-dark-800 border border-dark-500 rounded-xl text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all"
             aria-label="Search location"
             autoComplete="off"
           />
