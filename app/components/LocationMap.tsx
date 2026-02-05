@@ -18,16 +18,20 @@ interface LocationMapProps {
   value?: LocationResult | null;
   onChange: (location: LocationResult | null) => void;
   radius?: number; // in miles
+  onRadiusChange?: (radius: number) => void; // Callback when radius changes
   placeholder?: string;
   className?: string;
+  fullHeight?: boolean; // Makes map take up available vertical space
 }
 
 export default function LocationMap({
   value,
   onChange,
-  radius = 10,
+  radius: initialRadius = 15,
+  onRadiusChange,
   placeholder = 'Search for an address...',
   className = '',
+  fullHeight = false,
 }: LocationMapProps) {
   const [inputValue, setInputValue] = useState(value?.address || '');
   const [predictions, setPredictions] = useState<google.maps.places.AutocompletePrediction[]>([]);
@@ -37,6 +41,7 @@ export default function LocationMap({
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [radius, setRadius] = useState(initialRadius);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -141,6 +146,12 @@ export default function LocationMap({
       }
     }
   }, [radius, value]);
+
+  // Handle radius slider change
+  const handleRadiusChange = (newRadius: number) => {
+    setRadius(newRadius);
+    onRadiusChange?.(newRadius);
+  };
 
   // Update map when value changes externally
   useEffect(() => {
@@ -435,7 +446,7 @@ export default function LocationMap({
   };
 
   return (
-    <div className={`space-y-4 ${className}`}>
+    <div className={`${fullHeight ? 'flex flex-col h-full' : 'space-y-4'} ${className}`}>
       {/* Search Input */}
       <div ref={containerRef} className="relative z-50">
         <div className="relative">
@@ -525,29 +536,32 @@ export default function LocationMap({
 
       {/* Map Container */}
       <motion.div 
-        className="relative rounded-2xl overflow-hidden border border-dark-600"
-        animate={{ height: isExpanded ? 500 : 280 }}
+        className={`relative rounded-2xl overflow-hidden border border-dark-600 ${fullHeight ? 'flex-1 mt-4' : ''}`}
+        animate={{ height: fullHeight ? '100%' : (isExpanded ? 500 : 280) }}
         transition={{ duration: 0.3, ease: 'easeInOut' }}
+        style={fullHeight ? { minHeight: 400 } : undefined}
       >
         <div
           ref={mapRef}
           className="w-full h-full bg-slate-200"
-          style={{ minHeight: isExpanded ? 500 : 280 }}
+          style={{ minHeight: fullHeight ? '100%' : (isExpanded ? 500 : 280) }}
         />
 
-        {/* Expand/Collapse button */}
-        <button
-          type="button"
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="absolute top-3 right-3 z-10 p-2 bg-white rounded-lg shadow-md hover:bg-gray-100 transition-colors"
-          aria-label={isExpanded ? 'Collapse map' : 'Expand map'}
-        >
-          {isExpanded ? (
-            <Minimize2 size={18} className="text-gray-700" />
-          ) : (
-            <Maximize2 size={18} className="text-gray-700" />
-          )}
-        </button>
+        {/* Expand/Collapse button - hidden in fullHeight mode */}
+        {!fullHeight && (
+          <button
+            type="button"
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="absolute top-3 right-3 z-10 p-2 bg-white rounded-lg shadow-md hover:bg-gray-100 transition-colors"
+            aria-label={isExpanded ? 'Collapse map' : 'Expand map'}
+          >
+            {isExpanded ? (
+              <Minimize2 size={18} className="text-gray-700" />
+            ) : (
+              <Maximize2 size={18} className="text-gray-700" />
+            )}
+          </button>
+        )}
 
         {/* Loading overlay */}
         {!mapLoaded && !mapError && (
@@ -589,6 +603,32 @@ export default function LocationMap({
               <MapPin size={14} className="text-purple-500" />
               Click on the map or search above
             </p>
+          </div>
+        )}
+
+        {/* Radius slider - shown when location is selected */}
+        {mapLoaded && value && (
+          <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-sm px-4 py-3 rounded-xl shadow-lg">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-sm font-medium text-gray-700">Search Radius</span>
+              <span className="text-sm font-bold text-purple-600">{radius} miles</span>
+            </div>
+            <input
+              type="range"
+              min="1"
+              max="50"
+              value={radius}
+              onChange={(e) => handleRadiusChange(parseInt(e.target.value))}
+              className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-purple-600"
+              style={{
+                background: `linear-gradient(to right, #8b5cf6 0%, #8b5cf6 ${((radius - 1) / 49) * 100}%, #e5e7eb ${((radius - 1) / 49) * 100}%, #e5e7eb 100%)`,
+              }}
+            />
+            <div className="flex justify-between text-xs text-gray-500 mt-1">
+              <span>1 mi</span>
+              <span>25 mi</span>
+              <span>50 mi</span>
+            </div>
           </div>
         )}
       </motion.div>

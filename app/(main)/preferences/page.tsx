@@ -19,7 +19,7 @@ export default function PreferencesPage() {
   const [lookingFor, setLookingFor] = useState<LookingFor>(currentUser?.preferences.lookingFor || 'both');
   const [budgetMin, setBudgetMin] = useState(currentUser?.preferences.budgetMin || 1000);
   const [budgetMax, setBudgetMax] = useState(currentUser?.preferences.budgetMax || 3000);
-  const [locationRadius, setLocationRadius] = useState(currentUser?.preferences.locationRadius || 10);
+  const [locationRadius, setLocationRadius] = useState(currentUser?.preferences.locationRadius || 15);
   const [searchLocation, setSearchLocation] = useState<SearchLocation | null>(
     currentUser?.preferences.searchLocation || null
   );

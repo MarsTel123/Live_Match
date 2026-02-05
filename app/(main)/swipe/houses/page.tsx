@@ -231,7 +231,7 @@ export default function SwipeHousesPage() {
     }
     
     const { latitude: centerLat, longitude: centerLng } = prefs.searchLocation;
-    const radius = prefs.locationRadius || 10;
+    const radius = prefs.locationRadius || 15;
     
     // Add distance and filter
     return unseen
@@ -332,7 +332,7 @@ export default function SwipeHousesPage() {
           >
             <MapPin size={14} className="text-purple-400" />
             <span className="text-sm text-purple-300">
-              Within {currentUser?.preferences?.locationRadius || 10} mi of{' '}
+              Within {currentUser?.preferences?.locationRadius || 15} mi of{' '}
               <span className="font-medium">
                 {currentUser?.preferences?.searchLocation?.city || 'your location'}
               </span>
@@ -385,7 +385,7 @@ export default function SwipeHousesPage() {
             title={hasLocationFilter ? "No homes in this area" : "No more homes"}
             description={
               hasLocationFilter 
-                ? `No homes found within ${currentUser?.preferences?.locationRadius || 10} miles of your location. Try expanding your search radius in preferences.`
+                ? `No homes found within ${currentUser?.preferences?.locationRadius || 15} miles of your location. Try expanding your search radius in preferences.`
                 : "You've seen all available homes. Check your saved list or come back later for new listings."
             }
             action={{

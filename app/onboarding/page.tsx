@@ -68,7 +68,7 @@ export default function OnboardingPage() {
   const [lookingFor, setLookingFor] = useState<LookingFor>('both');
   const [budgetMin, setBudgetMin] = useState(1000);
   const [budgetMax, setBudgetMax] = useState(3000);
-  const [locationRadius, setLocationRadius] = useState(10);
+  const [locationRadius, setLocationRadius] = useState(15);
   const [searchLocation, setSearchLocation] = useState<SearchLocation | null>(null);
   const [neighborhoods, setNeighborhoods] = useState<string[]>([]);
   const [moveInDate, setMoveInDate] = useState('');
@@ -453,34 +453,17 @@ export default function OnboardingPage() {
 
             {/* Step: Location */}
             {currentStep?.id === 'location' && (
-              <div className="space-y-6">
-                {/* Map with Address Search */}
+              <div className="h-full flex flex-col">
+                {/* Map with Address Search - takes full available space */}
                 <LocationMap
                   value={searchLocation}
                   onChange={(location) => setSearchLocation(location)}
                   radius={locationRadius}
+                  onRadiusChange={(r) => setLocationRadius(r)}
                   placeholder="Search for an address or city..."
+                  className="flex-1"
+                  fullHeight
                 />
-
-                {/* Search Radius Slider */}
-                <div className="card p-4">
-                  <label className="block text-sm font-medium text-slate-300 mb-3">
-                    Search radius: <span className="text-purple-400">{locationRadius} miles</span>
-                  </label>
-                  <input
-                    type="range"
-                    min="1"
-                    max="50"
-                    value={locationRadius}
-                    onChange={(e) => setLocationRadius(parseInt(e.target.value))}
-                    className="w-full"
-                  />
-                  <div className="flex justify-between text-xs text-slate-500 mt-1">
-                    <span>1 mi</span>
-                    <span>25 mi</span>
-                    <span>50 mi</span>
-                  </div>
-                </div>
               </div>
             )}
 

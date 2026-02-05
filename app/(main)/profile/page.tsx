@@ -156,7 +156,7 @@ export default function ProfilePage() {
             <div className="flex items-center gap-2 text-sm">
               <MapPin size={16} className="text-slate-500" />
               <span className="text-slate-300">
-                {currentUser?.preferences.locationRadius || 10} mi radius
+                {currentUser?.preferences.locationRadius || 15} mi radius
               </span>
             </div>
             <div className="flex items-center gap-2 text-sm">
