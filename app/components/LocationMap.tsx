@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, X, Loader2, Navigation, Search } from 'lucide-react';
+import { MapPin, X, Loader2, Navigation, Search, Maximize2, Minimize2 } from 'lucide-react';
 
 interface LocationResult {
   address: string;
@@ -36,6 +36,7 @@ export default function LocationMap({
   const [isOpen, setIsOpen] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [radius, setRadius] = useState(initialRadius);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -423,8 +424,39 @@ export default function LocationMap({
       </div>
 
       {/* Map Container */}
-      <div className="relative rounded-2xl overflow-hidden border border-dark-600" style={{ height: 350 }}>
+      <motion.div 
+        className="relative rounded-2xl overflow-hidden border border-dark-600"
+        animate={{ height: isExpanded ? 550 : 350 }}
+        transition={{ duration: 0.3, ease: 'easeInOut' }}
+      >
         <div ref={mapRef} className="w-full h-full bg-slate-200" />
+
+        {/* Expand/Collapse button */}
+        {mapLoaded && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsExpanded(!isExpanded);
+              // Trigger map resize after animation
+              setTimeout(() => {
+                if (mapInstanceRef.current) {
+                  google.maps.event.trigger(mapInstanceRef.current, 'resize');
+                  if (value) {
+                    mapInstanceRef.current.setCenter({ lat: value.latitude, lng: value.longitude });
+                  }
+                }
+              }, 350);
+            }}
+            className="absolute top-3 right-3 z-10 p-2 bg-white rounded-lg shadow-md hover:bg-gray-100 transition-colors"
+            aria-label={isExpanded ? 'Collapse map' : 'Expand map'}
+          >
+            {isExpanded ? (
+              <Minimize2 size={18} className="text-gray-700" />
+            ) : (
+              <Maximize2 size={18} className="text-gray-700" />
+            )}
+          </button>
+        )}
 
         {!mapLoaded && (
           <div className="absolute inset-0 bg-slate-100 flex items-center justify-center">
@@ -465,7 +497,7 @@ export default function LocationMap({
             </div>
           </div>
         )}
-      </div>
+      </motion.div>
 
       {/* Selected location info */}
       {value && (
