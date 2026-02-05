@@ -453,16 +453,13 @@ export default function OnboardingPage() {
 
             {/* Step: Location */}
             {currentStep?.id === 'location' && (
-              <div className="h-full flex flex-col">
-                {/* Map with Address Search - takes full available space */}
+              <div>
                 <LocationMap
                   value={searchLocation}
                   onChange={(location) => setSearchLocation(location)}
                   radius={locationRadius}
                   onRadiusChange={(r) => setLocationRadius(r)}
                   placeholder="Search for an address or city..."
-                  className="flex-1"
-                  fullHeight
                 />
               </div>
             )}

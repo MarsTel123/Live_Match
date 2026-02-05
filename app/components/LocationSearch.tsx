@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MapPin, X, Loader2, Navigation } from 'lucide-react';
-import { waitForGoogleMaps } from './GoogleMapsLoader';
 
 interface LocationResult {
   address: string;
@@ -39,31 +38,27 @@ export default function LocationSearch({
   const autocompleteService = useRef<google.maps.places.AutocompleteService | null>(null);
   const placesService = useRef<google.maps.places.PlacesService | null>(null);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
-  const initAttempted = useRef(false);
 
   // Initialize Google Maps services
   useEffect(() => {
-    if (initAttempted.current) return;
-    initAttempted.current = true;
-
-    const initServices = async () => {
-      try {
-        await waitForGoogleMaps();
-        
-        if (window.google?.maps?.places) {
-          setIsGoogleLoaded(true);
-          autocompleteService.current = new window.google.maps.places.AutocompleteService();
-          const dummyDiv = document.createElement('div');
-          placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
-        }
-      } catch (err) {
-        console.error('Failed to initialize Google Maps services:', err);
-        setError('Location search unavailable');
+    const checkAndInit = () => {
+      if (window.google?.maps?.places && !isGoogleLoaded) {
+        setIsGoogleLoaded(true);
+        autocompleteService.current = new window.google.maps.places.AutocompleteService();
+        const dummyDiv = document.createElement('div');
+        placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
       }
     };
 
-    initServices();
-  }, []);
+    checkAndInit();
+    const timer = setTimeout(checkAndInit, 500);
+    const timer2 = setTimeout(checkAndInit, 1500);
+
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(timer2);
+    };
+  }, [isGoogleLoaded]);
 
   // Update input value when external value changes
   useEffect(() => {
