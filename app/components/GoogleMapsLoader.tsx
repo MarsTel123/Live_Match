@@ -1,84 +1,96 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import Script from 'next/script';
 
-// Global state for Google Maps loading
-let googleMapsPromise: Promise<void> | null = null;
-let googleMapsResolve: (() => void) | null = null;
-let googleMapsReject: ((err: Error) => void) | null = null;
+// Track loading state globally
+let isGoogleMapsLoading = false;
+let isGoogleMapsLoaded = false;
+const loadCallbacks: (() => void)[] = [];
 
-// Create a promise that resolves when Google Maps is loaded
-export function waitForGoogleMaps(timeoutMs = 15000): Promise<void> {
-  if (typeof window !== 'undefined' && window.google?.maps?.places) {
-    return Promise.resolve();
+// Function to wait for Google Maps to load
+export function waitForGoogleMaps(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    // Already loaded
+    if (typeof window !== 'undefined' && window.google?.maps?.places) {
+      isGoogleMapsLoaded = true;
+      resolve();
+      return;
+    }
+
+    // Add to callbacks
+    loadCallbacks.push(resolve);
+
+    // Set timeout
+    setTimeout(() => {
+      if (!isGoogleMapsLoaded) {
+        reject(new Error('Google Maps failed to load'));
+      }
+    }, 20000);
+  });
+}
+
+// Callback when Google Maps loads
+function onGoogleMapsLoad() {
+  isGoogleMapsLoaded = true;
+  isGoogleMapsLoading = false;
+  
+  // Call all waiting callbacks
+  while (loadCallbacks.length > 0) {
+    const callback = loadCallbacks.shift();
+    callback?.();
   }
   
-  if (!googleMapsPromise) {
-    googleMapsPromise = new Promise((resolve, reject) => {
-      googleMapsResolve = resolve;
-      googleMapsReject = reject;
-      
-      // Timeout after specified duration
-      setTimeout(() => {
-        if (!window.google?.maps?.places) {
-          reject(new Error('Google Maps failed to load. Please enable the Maps JavaScript API and Places API in Google Cloud Console.'));
-        }
-      }, timeoutMs);
-    });
-  }
-  
-  return googleMapsPromise;
+  // Dispatch event
+  window.dispatchEvent(new Event('google-maps-loaded'));
+}
+
+// Make callback available globally
+if (typeof window !== 'undefined') {
+  (window as Window & { googleMapsCallback?: () => void }).googleMapsCallback = onGoogleMapsLoad;
 }
 
 /**
  * Google Maps Script Loader
- * 
- * Loads the Google Maps JavaScript API with Places library.
- * The API key should be set in NEXT_PUBLIC_GOOGLE_MAPS_API_KEY environment variable.
  */
 export default function GoogleMapsLoader() {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-  const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    // Set up the global callback before script loads
-    (window as Window & { googleMapsCallback?: () => void }).googleMapsCallback = () => {
-      setIsLoaded(true);
-      googleMapsResolve?.();
-      // Dispatch custom event for components listening
-      window.dispatchEvent(new Event('google-maps-loaded'));
-    };
+    // Set up callback
+    (window as Window & { googleMapsCallback?: () => void }).googleMapsCallback = onGoogleMapsLoad;
 
     // Check if already loaded
     if (window.google?.maps?.places) {
-      setIsLoaded(true);
-      googleMapsResolve?.();
+      onGoogleMapsLoad();
     }
-
-    return () => {
-      (window as Window & { googleMapsCallback?: () => void }).googleMapsCallback = undefined;
-    };
   }, []);
 
   if (!apiKey) {
-    console.warn(
-      'Google Maps API key not found. Set NEXT_PUBLIC_GOOGLE_MAPS_API_KEY in your environment variables.'
-    );
+    console.warn('Google Maps API key not found');
     return null;
   }
 
-  // Don't load script twice
-  if (isLoaded || (typeof window !== 'undefined' && window.google?.maps)) {
+  // Already loaded or loading
+  if (isGoogleMapsLoaded || isGoogleMapsLoading) {
     return null;
   }
+
+  // Check if script already exists
+  if (typeof window !== 'undefined' && window.google?.maps) {
+    return null;
+  }
+
+  isGoogleMapsLoading = true;
 
   return (
     <Script
+      id="google-maps-script"
       src={`https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places&callback=googleMapsCallback`}
       strategy="afterInteractive"
       onError={(e) => {
         console.error('Failed to load Google Maps API:', e);
+        isGoogleMapsLoading = false;
       }}
     />
   );

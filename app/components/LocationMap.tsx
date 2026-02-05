@@ -52,7 +52,6 @@ export default function LocationMap({
   const autocompleteService = useRef<google.maps.places.AutocompleteService | null>(null);
   const placesService = useRef<google.maps.places.PlacesService | null>(null);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
-  const initAttempted = useRef(false);
 
   // Default center (US center)
   const defaultCenter = { lat: 39.8283, lng: -98.5795 };
@@ -60,34 +59,39 @@ export default function LocationMap({
 
   // Initialize Google Maps
   useEffect(() => {
-    if (initAttempted.current) return;
-    initAttempted.current = true;
+    let isMounted = true;
 
     const initMap = async () => {
+      // Don't re-initialize if already done
+      if (mapInstanceRef.current) return;
+
       try {
         // Wait for Google Maps to load
         await waitForGoogleMaps();
         
-        if (!window.google?.maps || !mapRef.current) {
+        if (!isMounted) return;
+        
+        if (!window.google?.maps) {
           setMapError('Google Maps failed to load');
           return;
         }
+        
+        if (!mapRef.current) {
+          console.warn('Map container not ready, retrying...');
+          setTimeout(initMap, 100);
+          return;
+        }
 
-        if (mapInstanceRef.current) return; // Already initialized
-
-        // Initialize Places services first
+        // Initialize Places services
         if (window.google.maps.places) {
           autocompleteService.current = new window.google.maps.places.AutocompleteService();
           const dummyDiv = document.createElement('div');
           placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
-          console.log('Places API initialized successfully');
-        } else {
-          console.warn('Places API not available - enable it in Google Cloud Console');
         }
         
         setIsGoogleLoaded(true);
 
-        // Create map with default Google Maps style (no custom styles)
+        // Create map
         const center = value 
           ? { lat: value.latitude, lng: value.longitude }
           : defaultCenter;
@@ -103,7 +107,7 @@ export default function LocationMap({
           gestureHandling: 'greedy',
         });
 
-        // Add click listener to map
+        // Add click listener
         mapInstanceRef.current.addListener('click', (e: google.maps.MapMouseEvent) => {
           if (e.latLng) {
             handleMapClick(e.latLng.lat(), e.latLng.lng());
@@ -118,11 +122,17 @@ export default function LocationMap({
         setMapLoaded(true);
       } catch (err) {
         console.error('Failed to initialize Google Maps:', err);
-        setMapError('Failed to load map. Please enable Maps JavaScript API and Places API.');
+        if (isMounted) {
+          setMapError('Failed to load map. Please check your connection.');
+        }
       }
     };
 
     initMap();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Resize map when expanded/collapsed
