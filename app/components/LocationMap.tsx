@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, X, Loader2, Navigation, Search } from 'lucide-react';
+import { MapPin, X, Loader2, Navigation, Search, Maximize2, Minimize2 } from 'lucide-react';
 import { waitForGoogleMaps } from './GoogleMapsLoader';
 
 interface LocationResult {
@@ -36,6 +36,7 @@ export default function LocationMap({
   const [isGoogleLoaded, setIsGoogleLoaded] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -74,7 +75,7 @@ export default function LocationMap({
         const dummyDiv = document.createElement('div');
         placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
 
-        // Create map
+        // Create map with default Google Maps style (no custom styles)
         const center = value 
           ? { lat: value.latitude, lng: value.longitude }
           : defaultCenter;
@@ -82,9 +83,11 @@ export default function LocationMap({
         mapInstanceRef.current = new window.google.maps.Map(mapRef.current, {
           center,
           zoom: value ? getZoomForRadius(radius) : defaultZoom,
-          styles: darkMapStyle,
-          disableDefaultUI: true,
+          disableDefaultUI: false,
           zoomControl: true,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
           gestureHandling: 'greedy',
         });
 
@@ -103,17 +106,32 @@ export default function LocationMap({
         setMapLoaded(true);
       } catch (err) {
         console.error('Failed to initialize Google Maps:', err);
-        setMapError('Failed to load map. Please check your internet connection.');
+        setMapError('Failed to load map. Please enable Maps JavaScript API and Places API.');
       }
     };
 
     initMap();
   }, []);
 
+  // Resize map when expanded/collapsed
+  useEffect(() => {
+    if (mapInstanceRef.current) {
+      setTimeout(() => {
+        google.maps.event.trigger(mapInstanceRef.current!, 'resize');
+        if (value) {
+          mapInstanceRef.current!.setCenter({ lat: value.latitude, lng: value.longitude });
+        }
+      }, 100);
+    }
+  }, [isExpanded, value]);
+
   // Update circle when radius changes
   useEffect(() => {
     if (circleRef.current && value) {
       circleRef.current.setRadius(radius * 1609.34); // Convert miles to meters
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.setZoom(getZoomForRadius(radius));
+      }
     }
   }, [radius, value]);
 
@@ -166,9 +184,9 @@ export default function LocationMap({
       center: position,
       radius: radius * 1609.34, // Convert miles to meters
       fillColor: '#8b5cf6',
-      fillOpacity: 0.15,
+      fillOpacity: 0.2,
       strokeColor: '#8b5cf6',
-      strokeOpacity: 0.6,
+      strokeOpacity: 0.8,
       strokeWeight: 2,
     });
 
@@ -215,7 +233,6 @@ export default function LocationMap({
       }
     } catch (err) {
       console.error('Reverse geocoding error:', err);
-      // Still update location even without address
       const location: LocationResult = {
         address: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
         latitude: lat,
@@ -244,6 +261,7 @@ export default function LocationMap({
   const searchPredictions = useCallback(async (input: string) => {
     if (!autocompleteService.current || input.length < 2) {
       setPredictions([]);
+      setIsOpen(false);
       return;
     }
 
@@ -276,24 +294,33 @@ export default function LocationMap({
     } catch (err) {
       console.error('Error fetching predictions:', err);
       setPredictions([]);
+      setIsOpen(false);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setInputValue(value);
+    const val = e.target.value;
+    setInputValue(val);
 
-    if (!isGoogleLoaded) return;
+    if (!isGoogleLoaded) {
+      console.log('Google Maps not loaded yet');
+      return;
+    }
 
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
 
-    debounceTimer.current = setTimeout(() => {
-      searchPredictions(value);
-    }, 300);
+    if (val.length >= 2) {
+      debounceTimer.current = setTimeout(() => {
+        searchPredictions(val);
+      }, 300);
+    } else {
+      setPredictions([]);
+      setIsOpen(false);
+    }
   };
 
   const selectPrediction = async (prediction: google.maps.places.AutocompletePrediction) => {
@@ -359,6 +386,7 @@ export default function LocationMap({
     setInputValue('');
     onChange(null);
     setPredictions([]);
+    setIsOpen(false);
     markerRef.current?.setMap(null);
     circleRef.current?.setMap(null);
     if (mapInstanceRef.current) {
@@ -389,7 +417,7 @@ export default function LocationMap({
   return (
     <div className={`space-y-4 ${className}`}>
       {/* Search Input */}
-      <div ref={containerRef} className="relative">
+      <div ref={containerRef} className="relative z-50">
         <div className="relative">
           <Search
             size={18}
@@ -401,9 +429,11 @@ export default function LocationMap({
             type="text"
             value={inputValue}
             onChange={handleInputChange}
-            onFocus={() => predictions.length > 0 && setIsOpen(true)}
+            onFocus={() => {
+              if (predictions.length > 0) setIsOpen(true);
+            }}
             placeholder={placeholder}
-            className="input pl-11 pr-20"
+            className="input pl-11 pr-24"
             aria-label="Search location"
             autoComplete="off"
           />
@@ -415,24 +445,24 @@ export default function LocationMap({
 
             {!isLoading && inputValue && (
               <button
+                type="button"
                 onClick={clearLocation}
-                className="p-1 hover:bg-dark-600 rounded-full transition-colors"
+                className="p-1.5 hover:bg-dark-600 rounded-full transition-colors"
                 aria-label="Clear location"
               >
                 <X size={16} className="text-slate-400" />
               </button>
             )}
 
-            {!isLoading && !inputValue && (
-              <button
-                onClick={getCurrentLocation}
-                className="p-1.5 hover:bg-dark-600 rounded-full transition-colors"
-                aria-label="Use current location"
-                title="Use current location"
-              >
-                <Navigation size={16} className="text-purple-400" />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={getCurrentLocation}
+              className="p-1.5 hover:bg-dark-600 rounded-full transition-colors"
+              aria-label="Use current location"
+              title="Use current location"
+            >
+              <Navigation size={16} className="text-purple-400" />
+            </button>
           </div>
         </div>
 
@@ -440,35 +470,32 @@ export default function LocationMap({
         <AnimatePresence>
           {isOpen && predictions.length > 0 && (
             <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
+              initial={{ opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.98 }}
               transition={{ duration: 0.15 }}
-              className="absolute z-50 w-full mt-2 bg-dark-800 border border-dark-600 rounded-xl shadow-xl overflow-hidden"
+              className="absolute z-[100] w-full mt-2 bg-dark-800 border border-dark-500 rounded-xl shadow-2xl overflow-hidden"
+              style={{ boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}
             >
-              <ul className="py-1 max-h-[200px] overflow-y-auto">
+              <ul className="py-2 max-h-[250px] overflow-y-auto">
                 {predictions.map((prediction, index) => (
-                  <motion.li
-                    key={prediction.place_id}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.03 }}
-                  >
+                  <li key={prediction.place_id}>
                     <button
+                      type="button"
                       onClick={() => selectPrediction(prediction)}
-                      className="w-full px-4 py-3 text-left hover:bg-dark-700 transition-colors flex items-start gap-3"
+                      className="w-full px-4 py-3 text-left hover:bg-dark-700 transition-colors flex items-start gap-3 border-b border-dark-700 last:border-b-0"
                     >
                       <MapPin size={18} className="text-purple-400 mt-0.5 flex-shrink-0" />
                       <div className="flex-1 min-w-0">
-                        <p className="text-slate-100 font-medium truncate">
+                        <p className="text-slate-100 font-medium">
                           {prediction.structured_formatting.main_text}
                         </p>
-                        <p className="text-slate-500 text-sm truncate">
+                        <p className="text-slate-400 text-sm">
                           {prediction.structured_formatting.secondary_text}
                         </p>
                       </div>
                     </button>
-                  </motion.li>
+                  </li>
                 ))}
               </ul>
             </motion.div>
@@ -477,38 +504,57 @@ export default function LocationMap({
       </div>
 
       {/* Map Container */}
-      <div className="relative rounded-2xl overflow-hidden border border-dark-600">
+      <motion.div 
+        className="relative rounded-2xl overflow-hidden border border-dark-600"
+        animate={{ height: isExpanded ? 500 : 280 }}
+        transition={{ duration: 0.3, ease: 'easeInOut' }}
+      >
         <div
           ref={mapRef}
-          className="w-full h-[280px] bg-dark-800"
+          className="w-full h-full bg-slate-200"
+          style={{ minHeight: isExpanded ? 500 : 280 }}
         />
+
+        {/* Expand/Collapse button */}
+        <button
+          type="button"
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="absolute top-3 right-3 z-10 p-2 bg-white rounded-lg shadow-md hover:bg-gray-100 transition-colors"
+          aria-label={isExpanded ? 'Collapse map' : 'Expand map'}
+        >
+          {isExpanded ? (
+            <Minimize2 size={18} className="text-gray-700" />
+          ) : (
+            <Maximize2 size={18} className="text-gray-700" />
+          )}
+        </button>
 
         {/* Loading overlay */}
         {!mapLoaded && !mapError && (
-          <div className="absolute inset-0 bg-dark-800 flex items-center justify-center">
+          <div className="absolute inset-0 bg-slate-100 flex items-center justify-center">
             <div className="text-center">
-              <Loader2 size={32} className="text-purple-400 animate-spin mx-auto mb-2" />
-              <p className="text-slate-400 text-sm">Loading map...</p>
+              <Loader2 size={32} className="text-purple-500 animate-spin mx-auto mb-2" />
+              <p className="text-gray-600 text-sm">Loading map...</p>
             </div>
           </div>
         )}
 
         {/* Error overlay */}
         {mapError && (
-          <div className="absolute inset-0 bg-dark-800 flex items-center justify-center">
+          <div className="absolute inset-0 bg-slate-100 flex items-center justify-center">
             <div className="text-center px-6">
-              <div className="w-12 h-12 rounded-full bg-purple-600/20 flex items-center justify-center mx-auto mb-3">
-                <MapPin size={24} className="text-purple-400" />
+              <div className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center mx-auto mb-3">
+                <MapPin size={24} className="text-purple-600" />
               </div>
-              <p className="text-slate-300 font-medium mb-1">Enable Google Maps API</p>
-              <p className="text-slate-500 text-sm max-w-xs">
+              <p className="text-gray-800 font-medium mb-1">Enable Google Maps API</p>
+              <p className="text-gray-500 text-sm max-w-xs">
                 Please enable the Maps JavaScript API and Places API in your Google Cloud Console.
               </p>
               <a 
                 href="https://console.cloud.google.com/apis/library" 
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="text-purple-400 text-xs mt-3 inline-block hover:underline"
+                className="text-purple-600 text-sm mt-3 inline-block hover:underline font-medium"
               >
                 Open Google Cloud Console →
               </a>
@@ -518,14 +564,14 @@ export default function LocationMap({
 
         {/* Click hint */}
         {mapLoaded && !value && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-dark-900/90 backdrop-blur-sm px-4 py-2 rounded-full border border-dark-600">
-            <p className="text-sm text-slate-300 flex items-center gap-2">
-              <MapPin size={14} className="text-purple-400" />
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-sm px-4 py-2 rounded-full shadow-lg">
+            <p className="text-sm text-gray-700 flex items-center gap-2">
+              <MapPin size={14} className="text-purple-500" />
               Click on the map or search above
             </p>
           </div>
         )}
-      </div>
+      </motion.div>
 
       {/* Selected location info */}
       {value && (
@@ -545,92 +591,17 @@ export default function LocationMap({
               </p>
             )}
           </div>
+          <button
+            type="button"
+            onClick={clearLocation}
+            className="p-2 hover:bg-dark-600 rounded-lg transition-colors"
+          >
+            <X size={16} className="text-slate-400" />
+          </button>
         </motion.div>
       )}
     </div>
   );
 }
-
-// Dark map style to match the app theme
-const darkMapStyle: google.maps.MapTypeStyle[] = [
-  { elementType: 'geometry', stylers: [{ color: '#1a0f35' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#0a0118' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#746855' }] },
-  {
-    featureType: 'administrative.locality',
-    elementType: 'labels.text.fill',
-    stylers: [{ color: '#a78bfa' }],
-  },
-  {
-    featureType: 'poi',
-    elementType: 'labels.text.fill',
-    stylers: [{ color: '#64748b' }],
-  },
-  {
-    featureType: 'poi.park',
-    elementType: 'geometry',
-    stylers: [{ color: '#1a2e1a' }],
-  },
-  {
-    featureType: 'poi.park',
-    elementType: 'labels.text.fill',
-    stylers: [{ color: '#6b9a76' }],
-  },
-  {
-    featureType: 'road',
-    elementType: 'geometry',
-    stylers: [{ color: '#231643' }],
-  },
-  {
-    featureType: 'road',
-    elementType: 'geometry.stroke',
-    stylers: [{ color: '#1a0f35' }],
-  },
-  {
-    featureType: 'road',
-    elementType: 'labels.text.fill',
-    stylers: [{ color: '#94a3b8' }],
-  },
-  {
-    featureType: 'road.highway',
-    elementType: 'geometry',
-    stylers: [{ color: '#2e1f52' }],
-  },
-  {
-    featureType: 'road.highway',
-    elementType: 'geometry.stroke',
-    stylers: [{ color: '#1a0f35' }],
-  },
-  {
-    featureType: 'road.highway',
-    elementType: 'labels.text.fill',
-    stylers: [{ color: '#c4b5fd' }],
-  },
-  {
-    featureType: 'transit',
-    elementType: 'geometry',
-    stylers: [{ color: '#231643' }],
-  },
-  {
-    featureType: 'transit.station',
-    elementType: 'labels.text.fill',
-    stylers: [{ color: '#a78bfa' }],
-  },
-  {
-    featureType: 'water',
-    elementType: 'geometry',
-    stylers: [{ color: '#110827' }],
-  },
-  {
-    featureType: 'water',
-    elementType: 'labels.text.fill',
-    stylers: [{ color: '#515c6d' }],
-  },
-  {
-    featureType: 'water',
-    elementType: 'labels.text.stroke',
-    stylers: [{ color: '#0a0118' }],
-  },
-];
 
 export type { LocationResult };
