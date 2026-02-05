@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MapPin, X, Loader2, Navigation } from 'lucide-react';
+import { waitForGoogleMaps } from './GoogleMapsLoader';
 
 interface LocationResult {
   address: string;
@@ -18,14 +19,6 @@ interface LocationSearchProps {
   onChange: (location: LocationResult | null) => void;
   placeholder?: string;
   className?: string;
-}
-
-// Declare google as a global variable
-declare global {
-  interface Window {
-    google: typeof google;
-    initGoogleMaps?: () => void;
-  }
 }
 
 export default function LocationSearch({
@@ -46,27 +39,30 @@ export default function LocationSearch({
   const autocompleteService = useRef<google.maps.places.AutocompleteService | null>(null);
   const placesService = useRef<google.maps.places.PlacesService | null>(null);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const initAttempted = useRef(false);
 
-  // Check if Google Maps is loaded
+  // Initialize Google Maps services
   useEffect(() => {
-    const checkGoogleMaps = () => {
-      if (window.google?.maps?.places) {
-        setIsGoogleLoaded(true);
-        autocompleteService.current = new window.google.maps.places.AutocompleteService();
-        // Create a dummy div for PlacesService
-        const dummyDiv = document.createElement('div');
-        placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
+    if (initAttempted.current) return;
+    initAttempted.current = true;
+
+    const initServices = async () => {
+      try {
+        await waitForGoogleMaps();
+        
+        if (window.google?.maps?.places) {
+          setIsGoogleLoaded(true);
+          autocompleteService.current = new window.google.maps.places.AutocompleteService();
+          const dummyDiv = document.createElement('div');
+          placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
+        }
+      } catch (err) {
+        console.error('Failed to initialize Google Maps services:', err);
+        setError('Location search unavailable');
       }
     };
 
-    checkGoogleMaps();
-
-    // Also listen for the custom event in case it loads later
-    window.initGoogleMaps = checkGoogleMaps;
-    
-    return () => {
-      window.initGoogleMaps = undefined;
-    };
+    initServices();
   }, []);
 
   // Update input value when external value changes
@@ -346,10 +342,6 @@ export default function LocationSearch({
 
       {error && (
         <p className="text-rose text-sm mt-2">{error}</p>
-      )}
-
-      {!isGoogleLoaded && !error && (
-        <p className="text-slate-500 text-sm mt-2">Loading location services...</p>
       )}
 
       {/* Predictions dropdown */}

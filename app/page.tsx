@@ -217,7 +217,7 @@ export default function LandingPage() {
             style={{ fontFamily: 'var(--font-bricolage)' }}
           >
             <span className="text-slate-100">Find Your Perfect </span>
-            <span className="text-gradient">Match</span>
+            <span className="text-gradient">Home</span>
           </h1>
           <p className="text-lg sm:text-xl text-slate-400 max-w-xl mx-auto leading-relaxed">
             LiveMatch eliminates the complexity of finding a home so you can focus on what matters. 

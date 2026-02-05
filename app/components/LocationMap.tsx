@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MapPin, X, Loader2, Navigation, Search } from 'lucide-react';
+import { waitForGoogleMaps } from './GoogleMapsLoader';
 
 interface LocationResult {
   address: string;
@@ -21,14 +22,6 @@ interface LocationMapProps {
   className?: string;
 }
 
-// Declare google as a global variable
-declare global {
-  interface Window {
-    google: typeof google;
-    initGoogleMaps?: () => void;
-  }
-}
-
 export default function LocationMap({
   value,
   onChange,
@@ -42,6 +35,7 @@ export default function LocationMap({
   const [isOpen, setIsOpen] = useState(false);
   const [isGoogleLoaded, setIsGoogleLoaded] = useState(false);
   const [mapLoaded, setMapLoaded] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,6 +46,7 @@ export default function LocationMap({
   const autocompleteService = useRef<google.maps.places.AutocompleteService | null>(null);
   const placesService = useRef<google.maps.places.PlacesService | null>(null);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const initAttempted = useRef(false);
 
   // Default center (US center)
   const defaultCenter = { lat: 39.8283, lng: -98.5795 };
@@ -59,52 +54,60 @@ export default function LocationMap({
 
   // Initialize Google Maps
   useEffect(() => {
-    const initMap = () => {
-      if (!window.google?.maps || !mapRef.current || mapInstanceRef.current) return;
+    if (initAttempted.current) return;
+    initAttempted.current = true;
 
-      setIsGoogleLoaded(true);
-      autocompleteService.current = new window.google.maps.places.AutocompleteService();
-      const dummyDiv = document.createElement('div');
-      placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
-
-      // Create map
-      const center = value 
-        ? { lat: value.latitude, lng: value.longitude }
-        : defaultCenter;
-      
-      mapInstanceRef.current = new window.google.maps.Map(mapRef.current, {
-        center,
-        zoom: value ? getZoomForRadius(radius) : defaultZoom,
-        styles: darkMapStyle,
-        disableDefaultUI: true,
-        zoomControl: true,
-        gestureHandling: 'greedy',
-      });
-
-      // Add click listener to map
-      mapInstanceRef.current.addListener('click', (e: google.maps.MapMouseEvent) => {
-        if (e.latLng) {
-          handleMapClick(e.latLng.lat(), e.latLng.lng());
+    const initMap = async () => {
+      try {
+        // Wait for Google Maps to load
+        await waitForGoogleMaps();
+        
+        if (!window.google?.maps || !mapRef.current) {
+          setMapError('Google Maps failed to load');
+          return;
         }
-      });
 
-      // If we have a value, show marker and circle
-      if (value) {
-        updateMapMarker(value.latitude, value.longitude);
+        if (mapInstanceRef.current) return; // Already initialized
+
+        setIsGoogleLoaded(true);
+        autocompleteService.current = new window.google.maps.places.AutocompleteService();
+        const dummyDiv = document.createElement('div');
+        placesService.current = new window.google.maps.places.PlacesService(dummyDiv);
+
+        // Create map
+        const center = value 
+          ? { lat: value.latitude, lng: value.longitude }
+          : defaultCenter;
+        
+        mapInstanceRef.current = new window.google.maps.Map(mapRef.current, {
+          center,
+          zoom: value ? getZoomForRadius(radius) : defaultZoom,
+          styles: darkMapStyle,
+          disableDefaultUI: true,
+          zoomControl: true,
+          gestureHandling: 'greedy',
+        });
+
+        // Add click listener to map
+        mapInstanceRef.current.addListener('click', (e: google.maps.MapMouseEvent) => {
+          if (e.latLng) {
+            handleMapClick(e.latLng.lat(), e.latLng.lng());
+          }
+        });
+
+        // If we have a value, show marker and circle
+        if (value) {
+          updateMapMarker(value.latitude, value.longitude);
+        }
+
+        setMapLoaded(true);
+      } catch (err) {
+        console.error('Failed to initialize Google Maps:', err);
+        setMapError('Failed to load map. Please check your internet connection.');
       }
-
-      setMapLoaded(true);
     };
 
-    if (window.google?.maps) {
-      initMap();
-    } else {
-      window.initGoogleMaps = initMap;
-    }
-
-    return () => {
-      window.initGoogleMaps = undefined;
-    };
+    initMap();
   }, []);
 
   // Update circle when radius changes
@@ -481,11 +484,34 @@ export default function LocationMap({
         />
 
         {/* Loading overlay */}
-        {!mapLoaded && (
+        {!mapLoaded && !mapError && (
           <div className="absolute inset-0 bg-dark-800 flex items-center justify-center">
             <div className="text-center">
               <Loader2 size={32} className="text-purple-400 animate-spin mx-auto mb-2" />
               <p className="text-slate-400 text-sm">Loading map...</p>
+            </div>
+          </div>
+        )}
+
+        {/* Error overlay */}
+        {mapError && (
+          <div className="absolute inset-0 bg-dark-800 flex items-center justify-center">
+            <div className="text-center px-6">
+              <div className="w-12 h-12 rounded-full bg-purple-600/20 flex items-center justify-center mx-auto mb-3">
+                <MapPin size={24} className="text-purple-400" />
+              </div>
+              <p className="text-slate-300 font-medium mb-1">Enable Google Maps API</p>
+              <p className="text-slate-500 text-sm max-w-xs">
+                Please enable the Maps JavaScript API and Places API in your Google Cloud Console.
+              </p>
+              <a 
+                href="https://console.cloud.google.com/apis/library" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-purple-400 text-xs mt-3 inline-block hover:underline"
+              >
+                Open Google Cloud Console →
+              </a>
             </div>
           </div>
         )}
