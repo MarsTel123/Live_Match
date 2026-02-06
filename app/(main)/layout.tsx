@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useAppStore } from '../store';
 import Navigation from '../components/Navigation';
+import LandlordNavigation from '../components/LandlordNavigation';
 
 export default function MainLayout({
   children,
@@ -12,7 +13,7 @@ export default function MainLayout({
   children: React.ReactNode;
 }) {
   const { data: session, status } = useSession();
-  const { completeOnboarding } = useAppStore();
+  const { completeOnboarding, userType } = useAppStore();
   const router = useRouter();
 
   // Sync Zustand with session when session loads
@@ -52,7 +53,7 @@ export default function MainLayout({
   return (
     <div className="min-h-screen pb-20 bg-gradient-dark pattern-grid">
       {children}
-      <Navigation />
+      {userType === 'landlord' ? <LandlordNavigation /> : <Navigation />}
     </div>
   );
 }

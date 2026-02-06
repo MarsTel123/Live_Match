@@ -1,6 +1,7 @@
 // Core types for LiveMatch
 
 export type LookingFor = 'house' | 'roommate' | 'both';
+export type UserType = 'landlord' | 'tenant';
 
 export interface SearchLocation {
   address: string;
@@ -42,8 +43,11 @@ export interface User {
   bio?: string;
   occupation?: string;
   photos: string[];
+  userType: UserType;
   preferences: UserPreferences;
   lifestyle?: LifestylePreferences;
+  // Landlord-specific fields
+  propertyAddress?: string;
   createdAt: string;
 }
 
@@ -183,6 +187,154 @@ export const MUST_HAVE_OPTIONS = [
   'Near grocery stores',
   'Near restaurants/bars',
 ] as const;
+
+// Lease Contract types for landlords
+export interface LeaseContract {
+  id: string;
+  landlordId: string;
+  createdAt: string;
+  updatedAt: string;
+  status: 'draft' | 'pending_signature' | 'signed' | 'active' | 'expired';
+  
+  // Section 1: Parties
+  landlordName: string;
+  landlordMailingAddress: string;
+  tenantNames: string[];
+  additionalOccupants: string[];
+  
+  // Section 2: Property Details
+  propertyAddress: string;
+  residenceType: 'apartment' | 'house' | 'condo' | 'other';
+  residenceTypeOther?: string;
+  bedrooms: number;
+  bathrooms: number;
+  
+  // Section 3: Lease Term
+  leaseStartDate: string;
+  leaseEndDate: string;
+  
+  // Section 4: Rent
+  monthlyRent: number;
+  rentDueDay: number;
+  
+  // Section 5: Security Deposit
+  hasSecurityDeposit: boolean;
+  securityDepositAmount?: number;
+  depositReturnDays?: number;
+  
+  // Section 6: Late Fee
+  hasLateFee: boolean;
+  lateFeeType?: 'fixed' | 'interest';
+  lateFeeFixedAmount?: number;
+  lateFeeFixedPer?: 'occurrence' | 'day';
+  lateFeeInterestRate?: number;
+  
+  // Section 7: NSF Fee
+  hasNsfFee: boolean;
+  nsfFeeAmount?: number;
+  
+  // Section 8: Early Move-in
+  allowEarlyMoveIn: boolean;
+  earlyMoveInDate?: string;
+  earlyMoveInProrated?: number;
+  
+  // Section 9: Pre-payment
+  requiresPrePayment: boolean;
+  prePaymentAmount?: number;
+  prePaymentStartDate?: string;
+  prePaymentEndDate?: string;
+  
+  // Section 10: Payment Methods
+  paymentMethods: ('ach' | 'cash' | 'check' | 'credit_card' | 'paypal' | 'venmo' | 'zelle' | 'other')[];
+  paypalEmail?: string;
+  venmoUsername?: string;
+  zelleContact?: string;
+  otherPaymentMethod?: string;
+  
+  // Section 11: Pets
+  petsAllowed: boolean;
+  petCount?: number;
+  petTypes?: string;
+  petMaxWeight?: number;
+  petDeposit?: number;
+  petDepositRefundable?: boolean;
+  
+  // Section 12: Smoking
+  smokingAllowed: boolean;
+  
+  // Section 13: Parking
+  parkingProvided: boolean;
+  parkingSpaces?: number;
+  parkingFee?: number;
+  parkingFeeDescription?: string;
+  
+  // Section 14: Furniture
+  isFurnished: boolean;
+  furnishedAreas?: ('bathroom' | 'bedroom' | 'dining' | 'kitchen' | 'living' | 'other')[];
+  furnishedAreasOther?: string;
+  
+  // Section 15: Appliances
+  hasAppliances: boolean;
+  appliances?: ('ceiling_fans' | 'dishwasher' | 'dryer' | 'disposal' | 'microwave' | 'refrigerator' | 'stove_oven' | 'washer' | 'water_heater' | 'other')[];
+  appliancesOther?: string;
+  
+  // Section 16: Utilities & Services
+  landlordCoversUtilities: boolean;
+  coveredUtilities?: ('cable' | 'gas_oil_propane' | 'electricity' | 'internet' | 'landscaping' | 'water_sewer' | 'trash' | 'other')[];
+  coveredUtilitiesOther?: string;
+  
+  // Section 17: Renters Insurance
+  requiresRentersInsurance: boolean;
+  minCoverageAmount?: number;
+  
+  // Section 18: Move-in Inspection
+  requiresMoveInInspection: boolean;
+  
+  // Section 19: Subletting
+  sublettingPolicy: 'not_allowed' | 'with_consent';
+  
+  // Section 20: Notice Addresses
+  landlordNoticeAddress: string;
+  useLandlordAddressForNotice: boolean;
+  tenantNoticeAddress: string;
+  usePropertyAddressForTenantNotice: boolean;
+  
+  // Section 21: Additional Terms
+  additionalTerms?: string;
+  
+  // Section 22: Disclosures
+  providesLeadPaintDisclosure: boolean;
+  providesEpaPamphlet: boolean;
+  providesMoveInChecklist: boolean;
+  additionalDisclosures?: string[];
+  
+  // California-specific Disclosures
+  ab1482Exempt: boolean;
+  bedBugAcknowledgment: boolean;
+  smokeCODetectorsBatteryOperated: boolean;
+  prop65Applicable: boolean;
+  prop65Description?: string;
+  hasDemolitionPermit: boolean;
+  demolitionPermitDescription?: string;
+  hasDeathInProperty: boolean;
+  deathDescription?: string;
+  floodAreaStatus: 'no_knowledge' | 'aware';
+  floodAreaReason?: string;
+  builtBefore1978: boolean;
+  previouslyTreatedForMold: boolean;
+  nearOrdnanceLocation: boolean;
+  ordnanceDescription?: string;
+  usesPestControl: boolean;
+  pestControlDescription?: string;
+  hasSharedMeteredUtilities: boolean;
+  sharedUtilitiesBillingDescription?: string;
+  methFentanylStatus: 'contaminated_decontaminating' | 'contaminated_safe' | 'no_knowledge';
+  waterBilling: 'included' | 'separately_charged';
+  
+  // Signature Info
+  landlordSignatureDate?: string;
+  tenantSignatureDates?: { name: string; date: string }[];
+}
 
 export const LIFESTYLE_LABELS = {
   cleanliness: {

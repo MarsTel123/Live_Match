@@ -12,12 +12,15 @@ import type {
   UserPreferences,
   LifestylePreferences,
   LookingFor,
+  UserType,
+  LeaseContract,
 } from '../types';
 
 interface AppState {
   // Auth state
   isAuthenticated: boolean;
   currentUser: User | null;
+  userType: UserType | null;
   
   // Onboarding state
   onboardingComplete: boolean;
@@ -39,8 +42,12 @@ interface AppState {
   // Blocked users
   blockedUsers: string[];
   
+  // Lease Contracts (landlord only)
+  leaseContracts: LeaseContract[];
+  
   // Actions
   setUser: (user: User | null) => void;
+  setUserType: (userType: UserType) => void;
   updateUserPreferences: (preferences: Partial<UserPreferences>) => void;
   updateUserLifestyle: (lifestyle: Partial<LifestylePreferences>) => void;
   completeOnboarding: () => void;
@@ -67,6 +74,11 @@ interface AppState {
   blockUser: (userId: string) => void;
   unblockUser: (userId: string) => void;
   
+  // Lease Contract actions (landlord only)
+  addLeaseContract: (contract: LeaseContract) => void;
+  updateLeaseContract: (id: string, updates: Partial<LeaseContract>) => void;
+  deleteLeaseContract: (id: string) => void;
+  
   // Utility
   getUnseenHouses: () => House[];
   getUnseenRoommates: () => Roommate[];
@@ -80,6 +92,7 @@ export const useAppStore = create<AppState>()(
       // Initial state
       isAuthenticated: false,
       currentUser: null,
+      userType: null,
       onboardingComplete: false,
       houses: [],
       savedHomes: [],
@@ -90,9 +103,12 @@ export const useAppStore = create<AppState>()(
       matches: [],
       messages: [],
       blockedUsers: [],
+      leaseContracts: [],
 
       // Auth actions
       setUser: (user) => set({ currentUser: user, isAuthenticated: !!user }),
+      
+      setUserType: (userType) => set({ userType }),
       
       updateUserPreferences: (preferences) => set((state) => ({
         currentUser: state.currentUser ? {
@@ -113,6 +129,7 @@ export const useAppStore = create<AppState>()(
       logout: () => set({
         isAuthenticated: false,
         currentUser: null,
+        userType: null,
         onboardingComplete: false,
         savedHomes: [],
         passedHouses: [],
@@ -120,6 +137,7 @@ export const useAppStore = create<AppState>()(
         passedRoommates: [],
         matches: [],
         messages: [],
+        leaseContracts: [],
       }),
 
       // House actions
@@ -220,6 +238,21 @@ export const useAppStore = create<AppState>()(
         blockedUsers: state.blockedUsers.filter((id) => id !== userId),
       })),
 
+      // Lease Contract actions
+      addLeaseContract: (contract) => set((state) => ({
+        leaseContracts: [...state.leaseContracts, contract],
+      })),
+      
+      updateLeaseContract: (id, updates) => set((state) => ({
+        leaseContracts: state.leaseContracts.map((c) =>
+          c.id === id ? { ...c, ...updates, updatedAt: new Date().toISOString() } : c
+        ),
+      })),
+      
+      deleteLeaseContract: (id) => set((state) => ({
+        leaseContracts: state.leaseContracts.filter((c) => c.id !== id),
+      })),
+
       // Utility functions
       getUnseenHouses: () => {
         const state = get();
@@ -259,6 +292,7 @@ export const useAppStore = create<AppState>()(
       partialize: (state) => ({
         isAuthenticated: state.isAuthenticated,
         currentUser: state.currentUser,
+        userType: state.userType,
         onboardingComplete: state.onboardingComplete,
         savedHomes: state.savedHomes,
         passedHouses: state.passedHouses,
@@ -267,6 +301,7 @@ export const useAppStore = create<AppState>()(
         matches: state.matches,
         messages: state.messages,
         blockedUsers: state.blockedUsers,
+        leaseContracts: state.leaseContracts,
       }),
     }
   )

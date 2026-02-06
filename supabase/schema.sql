@@ -23,6 +23,15 @@ CREATE TYPE target_type AS ENUM ('house', 'roommate');
 CREATE TYPE reported_type AS ENUM ('user', 'house');
 CREATE TYPE hoa_frequency AS ENUM ('monthly', 'yearly');
 CREATE TYPE verification_type AS ENUM ('email', 'phone');
+CREATE TYPE user_type AS ENUM ('landlord', 'tenant');
+CREATE TYPE lease_status AS ENUM ('draft', 'pending_signature', 'signed', 'active', 'expired');
+CREATE TYPE residence_type AS ENUM ('apartment', 'house', 'condo', 'other');
+CREATE TYPE late_fee_type AS ENUM ('fixed', 'interest');
+CREATE TYPE late_fee_per AS ENUM ('occurrence', 'day');
+CREATE TYPE subletting_policy AS ENUM ('not_allowed', 'with_consent');
+CREATE TYPE flood_area_status AS ENUM ('no_knowledge', 'aware');
+CREATE TYPE meth_fentanyl_status AS ENUM ('contaminated_decontaminating', 'contaminated_safe', 'no_knowledge');
+CREATE TYPE water_billing AS ENUM ('included', 'separately_charged');
 
 -- Verification codes table
 CREATE TABLE verification_codes (
@@ -63,7 +72,13 @@ CREATE TABLE users (
   bio TEXT,
   photos TEXT[] DEFAULT '{}',
   
-  -- Preferences
+  -- User type
+  user_type user_type DEFAULT 'tenant',
+  
+  -- Landlord-specific fields
+  property_address TEXT, -- For landlords: address of property for rent
+  
+  -- Preferences (for tenants)
   looking_for looking_for DEFAULT 'both',
   budget_min INTEGER DEFAULT 0,
   budget_max INTEGER DEFAULT 10000,
@@ -148,6 +163,166 @@ CREATE TABLE houses (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Lease contracts table (for landlords)
+CREATE TABLE lease_contracts (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  landlord_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status lease_status DEFAULT 'draft',
+  
+  -- Section 1: Parties
+  landlord_name TEXT NOT NULL,
+  landlord_mailing_address TEXT NOT NULL,
+  tenant_names TEXT[] DEFAULT '{}',
+  additional_occupants TEXT[] DEFAULT '{}',
+  
+  -- Section 2: Property Details
+  property_address TEXT NOT NULL,
+  residence_type residence_type NOT NULL,
+  residence_type_other TEXT,
+  bedrooms INTEGER NOT NULL,
+  bathrooms NUMERIC(3, 1) NOT NULL,
+  
+  -- Section 3: Lease Term
+  lease_start_date DATE NOT NULL,
+  lease_end_date DATE NOT NULL,
+  
+  -- Section 4: Rent
+  monthly_rent INTEGER NOT NULL,
+  rent_due_day INTEGER NOT NULL CHECK (rent_due_day >= 1 AND rent_due_day <= 31),
+  
+  -- Section 5: Security Deposit
+  has_security_deposit BOOLEAN DEFAULT false,
+  security_deposit_amount INTEGER,
+  deposit_return_days INTEGER,
+  
+  -- Section 6: Late Fee
+  has_late_fee BOOLEAN DEFAULT false,
+  late_fee_type late_fee_type,
+  late_fee_fixed_amount INTEGER,
+  late_fee_fixed_per late_fee_per,
+  late_fee_interest_rate NUMERIC(5, 2),
+  
+  -- Section 7: NSF Fee
+  has_nsf_fee BOOLEAN DEFAULT false,
+  nsf_fee_amount INTEGER,
+  
+  -- Section 8: Early Move-in
+  allow_early_move_in BOOLEAN DEFAULT false,
+  early_move_in_date DATE,
+  early_move_in_prorated INTEGER,
+  
+  -- Section 9: Pre-payment
+  requires_pre_payment BOOLEAN DEFAULT false,
+  pre_payment_amount INTEGER,
+  pre_payment_start_date DATE,
+  pre_payment_end_date DATE,
+  
+  -- Section 10: Payment Methods
+  payment_methods TEXT[] DEFAULT '{}',
+  paypal_email TEXT,
+  venmo_username TEXT,
+  zelle_contact TEXT,
+  other_payment_method TEXT,
+  
+  -- Section 11: Pets
+  pets_allowed BOOLEAN DEFAULT false,
+  pet_count INTEGER,
+  pet_types TEXT,
+  pet_max_weight INTEGER,
+  pet_deposit INTEGER,
+  pet_deposit_refundable BOOLEAN,
+  
+  -- Section 12: Smoking
+  smoking_allowed BOOLEAN DEFAULT false,
+  
+  -- Section 13: Parking
+  parking_provided BOOLEAN DEFAULT false,
+  parking_spaces INTEGER,
+  parking_fee INTEGER,
+  parking_fee_description TEXT,
+  
+  -- Section 14: Furniture
+  is_furnished BOOLEAN DEFAULT false,
+  furnished_areas TEXT[] DEFAULT '{}',
+  furnished_areas_other TEXT,
+  
+  -- Section 15: Appliances
+  has_appliances BOOLEAN DEFAULT false,
+  appliances TEXT[] DEFAULT '{}',
+  appliances_other TEXT,
+  
+  -- Section 16: Utilities & Services
+  landlord_covers_utilities BOOLEAN DEFAULT false,
+  covered_utilities TEXT[] DEFAULT '{}',
+  covered_utilities_other TEXT,
+  
+  -- Section 17: Renters Insurance
+  requires_renters_insurance BOOLEAN DEFAULT false,
+  min_coverage_amount INTEGER,
+  
+  -- Section 18: Move-in Inspection
+  requires_move_in_inspection BOOLEAN DEFAULT false,
+  
+  -- Section 19: Subletting
+  subletting_policy subletting_policy DEFAULT 'not_allowed',
+  
+  -- Section 20: Notice Addresses
+  landlord_notice_address TEXT,
+  use_landlord_address_for_notice BOOLEAN DEFAULT true,
+  tenant_notice_address TEXT,
+  use_property_address_for_tenant_notice BOOLEAN DEFAULT true,
+  
+  -- Section 21: Additional Terms
+  additional_terms TEXT,
+  
+  -- Section 22: Disclosures
+  provides_lead_paint_disclosure BOOLEAN DEFAULT false,
+  provides_epa_pamphlet BOOLEAN DEFAULT false,
+  provides_move_in_checklist BOOLEAN DEFAULT false,
+  additional_disclosures TEXT[] DEFAULT '{}',
+  
+  -- California-specific Disclosures
+  ab1482_exempt BOOLEAN DEFAULT false,
+  bed_bug_acknowledgment BOOLEAN DEFAULT false,
+  smoke_co_detectors_battery_operated BOOLEAN DEFAULT false,
+  prop65_applicable BOOLEAN DEFAULT false,
+  prop65_description TEXT,
+  has_demolition_permit BOOLEAN DEFAULT false,
+  demolition_permit_description TEXT,
+  has_death_in_property BOOLEAN DEFAULT false,
+  death_description TEXT,
+  flood_area_status flood_area_status DEFAULT 'no_knowledge',
+  flood_area_reason TEXT,
+  built_before_1978 BOOLEAN DEFAULT false,
+  previously_treated_for_mold BOOLEAN DEFAULT false,
+  near_ordnance_location BOOLEAN DEFAULT false,
+  ordnance_description TEXT,
+  uses_pest_control BOOLEAN DEFAULT false,
+  pest_control_description TEXT,
+  has_shared_metered_utilities BOOLEAN DEFAULT false,
+  shared_utilities_billing_description TEXT,
+  meth_fentanyl_status meth_fentanyl_status DEFAULT 'no_knowledge',
+  water_billing water_billing DEFAULT 'included',
+  
+  -- Signature Info
+  landlord_signature_date DATE,
+  tenant_signature_dates JSONB DEFAULT '[]',
+  
+  -- Timestamps
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for lease contracts
+CREATE INDEX idx_lease_contracts_landlord ON lease_contracts(landlord_id);
+CREATE INDEX idx_lease_contracts_status ON lease_contracts(status);
+
+-- Trigger for lease_contracts updated_at
+CREATE TRIGGER update_lease_contracts_updated_at
+  BEFORE UPDATE ON lease_contracts
+  FOR EACH ROW
+  EXECUTE FUNCTION update_updated_at_column();
 
 -- Swipe actions table
 CREATE TABLE swipe_actions (

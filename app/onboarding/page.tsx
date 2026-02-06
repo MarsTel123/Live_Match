@@ -5,15 +5,20 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useAppStore } from '../store';
-import { MUST_HAVE_OPTIONS, type LookingFor } from '../types';
+import { MUST_HAVE_OPTIONS, type LookingFor, type UserType } from '../types';
 import { 
   ArrowRight, ArrowLeft, Home, Users, Heart, 
   DollarSign, MapPin, Calendar, CheckCircle, Sparkles,
-  User, Phone, Briefcase, FileText, ShieldCheck
+  User, Phone, Briefcase, FileText, ShieldCheck, Building2, UserSearch
 } from 'lucide-react';
 import { VerificationModal } from '../components';
 import LocationMap from '../components/LocationMap';
 import type { SearchLocation } from '../types';
+
+// User type selection step (first for everyone)
+const USER_TYPE_STEP = [
+  { id: 'user-type', title: 'Are you a landlord or tenant?' },
+];
 
 // Profile info step comes first for all users
 // Google users need: phone, age, bio, occupation
@@ -27,7 +32,8 @@ const PROFILE_STEPS_EMAIL = [
   { id: 'profile-info', title: 'Tell us about yourself' },
 ];
 
-const PREFERENCE_STEPS = [
+// Tenant preference steps (includes location map)
+const TENANT_PREFERENCE_STEPS = [
   { id: 'looking-for', title: 'What are you looking for?' },
   { id: 'budget', title: 'What\'s your budget?' },
   { id: 'location', title: 'Where do you want to live?' },
@@ -36,25 +42,47 @@ const PREFERENCE_STEPS = [
   { id: 'nice-to-haves', title: 'Any nice-to-haves?' },
 ];
 
+// Landlord preference steps (property address instead of map)
+const LANDLORD_PREFERENCE_STEPS = [
+  { id: 'property-address', title: 'Where is your property?' },
+];
+
 export default function OnboardingPage() {
   const router = useRouter();
   const { data: session, update: updateSession } = useSession();
-  const { updateUserPreferences, completeOnboarding, setUser } = useAppStore();
+  const { updateUserPreferences, completeOnboarding, setUser, setUserType, userType: storedUserType } = useAppStore();
 
   // Determine if user signed in with Google (needs phone) or email (already has phone)
   const isGoogleUser = session?.user?.provider === 'google';
   
-  // Build steps based on auth method
+  // User type selection
+  const [selectedUserType, setSelectedUserType] = useState<UserType | null>(storedUserType);
+  
+  // Build steps based on auth method and user type
   const PROFILE_STEPS = isGoogleUser ? PROFILE_STEPS_GOOGLE : PROFILE_STEPS_EMAIL;
-  const ALL_STEPS = [...PROFILE_STEPS, ...PREFERENCE_STEPS];
+  
+  // Dynamically build ALL_STEPS based on user type
+  const getSteps = () => {
+    const baseSteps = [...USER_TYPE_STEP, ...PROFILE_STEPS];
+    if (selectedUserType === 'landlord') {
+      return [...baseSteps, ...LANDLORD_PREFERENCE_STEPS];
+    }
+    return [...baseSteps, ...TENANT_PREFERENCE_STEPS];
+  };
+  
+  const ALL_STEPS = getSteps();
 
   // If onboarding is already complete (check session), redirect to main app
   useEffect(() => {
     if (session?.user?.onboardingComplete) {
       completeOnboarding();
-      router.push('/swipe/houses');
+      if (storedUserType === 'landlord') {
+        router.push('/contracts');
+      } else {
+        router.push('/swipe/houses');
+      }
     }
-  }, [session, completeOnboarding, router]);
+  }, [session, completeOnboarding, router, storedUserType]);
   
   const [step, setStep] = useState(0);
   
@@ -64,7 +92,7 @@ export default function OnboardingPage() {
   const [bio, setBio] = useState('');
   const [occupation, setOccupation] = useState('');
   
-  // Preference state
+  // Tenant preference state
   const [lookingFor, setLookingFor] = useState<LookingFor>('both');
   const [budgetMin, setBudgetMin] = useState(1000);
   const [budgetMax, setBudgetMax] = useState(3000);
@@ -74,6 +102,10 @@ export default function OnboardingPage() {
   const [moveInDate, setMoveInDate] = useState('');
   const [mustHaves, setMustHaves] = useState<string[]>([]);
   const [niceToHaves, setNiceToHaves] = useState<string[]>([]);
+  
+  // Landlord-specific state
+  const [propertyAddress, setPropertyAddress] = useState('');
+  
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showVerification, setShowVerification] = useState(false);
   const [phoneVerified, setPhoneVerified] = useState(false);
@@ -104,11 +136,17 @@ export default function OnboardingPage() {
         age: age ? parseInt(age) : undefined,
         bio: bio || undefined,
         occupation: occupation || undefined,
+        userType: selectedUserType,
       };
       
       // Add phone for Google users
       if (isGoogleUser && phone) {
         profileData.phone = phone.replace(/\D/g, '');
+      }
+      
+      // Add landlord-specific data
+      if (selectedUserType === 'landlord') {
+        profileData.propertyAddress = propertyAddress;
       }
       
       // Save to database via API
@@ -119,17 +157,32 @@ export default function OnboardingPage() {
       });
       
       // Update local state
+      if (selectedUserType) {
+        setUserType(selectedUserType);
+      }
       completeOnboarding();
       
       // Trigger session update to refresh onboardingComplete in token
       await updateSession();
       
-      router.push('/swipe/houses');
+      // Redirect based on user type
+      if (selectedUserType === 'landlord') {
+        router.push('/contracts');
+      } else {
+        router.push('/swipe/houses');
+      }
     } catch (error) {
       console.error('Error completing onboarding:', error);
       // Still complete locally and navigate even if API fails
+      if (selectedUserType) {
+        setUserType(selectedUserType);
+      }
       completeOnboarding();
-      router.push('/swipe/houses');
+      if (selectedUserType === 'landlord') {
+        router.push('/contracts');
+      } else {
+        router.push('/swipe/houses');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -139,10 +192,14 @@ export default function OnboardingPage() {
     if (!currentStep) return false;
     
     switch (currentStep.id) {
+      case 'user-type':
+        return selectedUserType !== null;
       case 'profile-phone':
         return phone.replace(/\D/g, '').length === 10;
       case 'profile-info':
         return age && parseInt(age) >= 18 && parseInt(age) <= 120;
+      case 'property-address':
+        return propertyAddress.trim().length > 0;
       default:
         return true;
     }
@@ -240,6 +297,84 @@ export default function OnboardingPage() {
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.3 }}
           >
+            {/* User Type Selection Step */}
+            {currentStep?.id === 'user-type' && (
+              <div className="space-y-3">
+                <div className="text-center mb-6">
+                  <p className="text-slate-400">
+                    Choose your role to get the best experience
+                  </p>
+                </div>
+                {[
+                  { 
+                    value: 'tenant' as UserType, 
+                    icon: <UserSearch size={24} />, 
+                    title: 'I\'m looking for a place', 
+                    desc: 'Find your perfect home or roommates' 
+                  },
+                  { 
+                    value: 'landlord' as UserType, 
+                    icon: <Building2 size={24} />, 
+                    title: 'I\'m a landlord', 
+                    desc: 'List your property and create contracts' 
+                  },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    onClick={() => setSelectedUserType(option.value)}
+                    className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
+                      selectedUserType === option.value
+                        ? 'border-purple-500 bg-purple-600/10'
+                        : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                    }`}
+                  >
+                    <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${
+                      selectedUserType === option.value ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
+                    }`}>
+                      {option.icon}
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-semibold text-slate-100">{option.title}</p>
+                      <p className="text-sm text-slate-400">{option.desc}</p>
+                    </div>
+                    {selectedUserType === option.value && (
+                      <CheckCircle className="text-purple-400" size={24} />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Property Address Step (Landlords only) */}
+            {currentStep?.id === 'property-address' && (
+              <div className="space-y-6">
+                <div className="text-center mb-8">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <MapPin className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">
+                    Enter the address of the property you want to rent out
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">
+                    Property Address
+                  </label>
+                  <input
+                    type="text"
+                    value={propertyAddress}
+                    onChange={(e) => setPropertyAddress(e.target.value)}
+                    placeholder="123 Main St, City, State 12345"
+                    className="input text-lg"
+                  />
+                  <p className="text-xs text-slate-500 mt-2">
+                    Include street address, city, state, and zip code
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Profile Phone Step (Google users only) */}
             {currentStep?.id === 'profile-phone' && (
               <div className="space-y-6">
@@ -591,10 +726,17 @@ export default function OnboardingPage() {
               Saving...
             </span>
           ) : isLastStep ? (
-            <>
-              Start Swiping
-              <Sparkles size={18} />
-            </>
+            selectedUserType === 'landlord' ? (
+              <>
+                Get Started
+                <Building2 size={18} />
+              </>
+            ) : (
+              <>
+                Start Swiping
+                <Sparkles size={18} />
+              </>
+            )
           ) : (
             <>
               Continue
@@ -602,7 +744,8 @@ export default function OnboardingPage() {
             </>
           )}
         </button>
-        {!isLastStep && step >= PROFILE_STEPS.length && (
+        {/* Only show skip for tenants after profile steps */}
+        {!isLastStep && selectedUserType === 'tenant' && step >= USER_TYPE_STEP.length + PROFILE_STEPS.length && (
           <button
             onClick={handleCompleteOnboarding}
             disabled={isSubmitting}

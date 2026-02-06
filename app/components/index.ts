@@ -1,5 +1,6 @@
 export { default as Header } from './Header';
 export { default as Navigation } from './Navigation';
+export { default as LandlordNavigation } from './LandlordNavigation';
 export { default as SwipeCard } from './SwipeCard';
 export { default as MatchModal } from './MatchModal';
 export { default as ContactModal } from './ContactModal';
