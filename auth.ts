@@ -155,11 +155,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.provider = account.provider
       }
 
-      // Fetch user data from database on sign in, session update, or if onboardingComplete is not set
+      // Fetch user data from database on sign in, session update, or if token is missing DB-backed fields
       const shouldFetchFromDb =
         trigger === 'signIn' ||
         trigger === 'update' ||
-        token.onboardingComplete === undefined
+        token.onboardingComplete === undefined ||
+        (token.onboardingComplete === true && token.userType === undefined)
 
       if (shouldFetchFromDb) {
         try {
@@ -180,7 +181,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             token.name = dbUser.name
             token.picture = dbUser.photos?.[0] || null
             token.onboardingComplete = dbUser.onboarding_complete ?? false
-            token.userType = dbUser.user_type ?? null
+            // Support both snake_case (PostgREST) and camelCase from DB
+            const ut = dbUser.user_type ?? (dbUser as { userType?: 'landlord' | 'tenant' }).userType
+            token.userType = ut ?? null
           } else {
             // User not found in DB at all
             token.onboardingComplete = token.onboardingComplete ?? false

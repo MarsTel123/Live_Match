@@ -86,23 +86,27 @@ export async function createUser(user: Partial<DbUser>): Promise<DbUser | null> 
 }
 
 export async function updateUser(
-  id: string, 
+  id: string,
   updates: Partial<DbUser>
 ): Promise<DbUser | null> {
   const supabase = await createServerSupabaseClient()
-  
+  // Only send defined values so we never overwrite columns with undefined
+  const definedUpdates: Record<string, unknown> = { updated_at: new Date().toISOString() }
+  for (const [key, value] of Object.entries(updates)) {
+    if (value !== undefined) {
+      definedUpdates[key] = value
+    }
+  }
   const { data, error } = await supabase
     .from('users')
-    .update({ ...updates, updated_at: new Date().toISOString() })
+    .update(definedUpdates)
     .eq('id', id)
     .select()
     .single()
-  
   if (error) {
     console.error('Error updating user:', error)
     return null
   }
-  
   return data as DbUser
 }
 

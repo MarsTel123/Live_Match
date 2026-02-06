@@ -75,18 +75,36 @@ export default function OnboardingPage() {
 
   // If onboarding is already complete (check session), redirect to main app.
   // Use session.user.userType when Zustand was cleared (e.g. after sign-out/sign-in).
+  // If session doesn't have userType yet, fetch from API (source of truth).
   useEffect(() => {
-    if (session?.user?.onboardingComplete) {
-      completeOnboarding();
-      const userType = session.user.userType ?? storedUserType;
-      if (userType === 'landlord') {
-        if (!storedUserType) setUserType('landlord');
-        router.push('/contracts');
-      } else {
-        if (!storedUserType && userType === 'tenant') setUserType('tenant');
-        router.push('/swipe/houses');
-      }
+    if (!session?.user?.onboardingComplete) return;
+
+    let cancelled = false;
+    completeOnboarding();
+
+    const userTypeFromSessionOrStore = session.user.userType ?? storedUserType;
+    if (userTypeFromSessionOrStore === 'landlord' || userTypeFromSessionOrStore === 'tenant') {
+      if (!storedUserType) setUserType(userTypeFromSessionOrStore);
+      router.push(userTypeFromSessionOrStore === 'landlord' ? '/contracts' : '/swipe/houses');
+      return;
     }
+
+    // Session/store don't have userType (e.g. right after re-login) — fetch from API
+    fetch('/api/user')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { user?: { user_type?: 'landlord' | 'tenant' } } | null) => {
+        if (cancelled || !data?.user) return;
+        const userType = data.user.user_type ?? 'tenant';
+        setUserType(userType);
+        router.push(userType === 'landlord' ? '/contracts' : '/swipe/houses');
+      })
+      .catch(() => {
+        if (!cancelled) router.push('/swipe/houses');
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [session, completeOnboarding, router, storedUserType, setUserType]);
   
   const [step, setStep] = useState(0);

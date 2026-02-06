@@ -75,32 +75,28 @@ export async function POST(request: NextRequest) {
     }
     
     // Parse optional profile data from request body (camelCase from client -> snake_case for DB)
-    let profileData: {
-      age?: number
-      bio?: string
-      occupation?: string
-      phone?: string
-      user_type?: 'landlord' | 'tenant'
-      property_address?: string
-    } = {}
+    // Only include defined values so we never overwrite DB columns with undefined/null
+    const updates: Record<string, unknown> = {}
     try {
       const body = await request.json()
-      profileData = {
-        age: body.age,
-        bio: body.bio,
-        occupation: body.occupation,
-        phone: body.phone,
-        // Persist landlord/tenant choice so backend and other devices see it
-        user_type: body.userType === 'landlord' ? 'landlord' : body.userType === 'tenant' ? 'tenant' : undefined,
-        property_address: body.propertyAddress ?? undefined,
+      if (body.age !== undefined && body.age !== null) updates.age = body.age
+      if (body.bio !== undefined && body.bio !== '') updates.bio = body.bio ?? null
+      if (body.occupation !== undefined && body.occupation !== '') updates.occupation = body.occupation ?? null
+      if (body.phone !== undefined && body.phone !== '') updates.phone = body.phone ?? null
+      if (body.propertyAddress !== undefined && body.propertyAddress !== '') updates.property_address = body.propertyAddress ?? null
+      // Always persist landlord/tenant choice when provided (critical for correct redirects)
+      if (body.userType === 'landlord' || body.userType === 'tenant') {
+        updates.user_type = body.userType
       }
     } catch {
       // No body or invalid JSON - that's okay, just complete onboarding
     }
     
-    // Update user profile if data provided
-    if (Object.keys(profileData).some(k => profileData[k as keyof typeof profileData] !== undefined)) {
-      await updateUser(session.user.id, profileData)
+    if (Object.keys(updates).length > 0) {
+      const result = await updateUser(session.user.id, updates as Partial<import('@/lib/db/users').DbUser>)
+      if (!result) {
+        return NextResponse.json({ error: 'Failed to update user profile' }, { status: 500 })
+      }
     }
     
     // Use the auth-db function that tries both ID and email
