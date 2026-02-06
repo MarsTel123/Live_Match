@@ -11,9 +11,10 @@ import {
   DollarSign, MapPin, Calendar, CheckCircle, Sparkles,
   User, Phone, Briefcase, FileText, ShieldCheck, Building2, UserSearch
 } from 'lucide-react';
-import { VerificationModal } from '../components';
+import { VerificationModal, LocationSearch } from '../components';
 import LocationMap from '../components/LocationMap';
 import type { SearchLocation } from '../types';
+import type { LocationResult } from '../components/LocationSearch';
 
 // User type selection step (first for everyone)
 const USER_TYPE_STEP = [
@@ -361,16 +362,13 @@ export default function OnboardingPage() {
                   <label className="block text-sm font-medium text-slate-300 mb-2">
                     Property Address
                   </label>
-                  <input
-                    type="text"
-                    value={propertyAddress}
-                    onChange={(e) => setPropertyAddress(e.target.value)}
-                    placeholder="123 Main St, City, State 12345"
-                    className="input text-lg"
+                  <LocationSearch
+                    value={propertyAddress ? { address: propertyAddress, latitude: 0, longitude: 0 } : null}
+                    onChange={(location: LocationResult | null) => {
+                      setPropertyAddress(location?.address || '');
+                    }}
+                    placeholder="Search for your property address..."
                   />
-                  <p className="text-xs text-slate-500 mt-2">
-                    Include street address, city, state, and zip code
-                  </p>
                 </div>
               </div>
             )}
