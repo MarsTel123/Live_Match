@@ -44,6 +44,7 @@ export interface AuthUser {
   phone?: string
   photos?: string[]
   onboarding_complete?: boolean
+  user_type?: 'landlord' | 'tenant'
   password_hash?: string
 }
 
@@ -53,7 +54,7 @@ export async function getAuthUserByEmail(email: string): Promise<AuthUser | null
   
   const { data, error } = await supabase
     .from('users')
-    .select('id, email, name, photos, onboarding_complete, password_hash')
+    .select('id, email, name, photos, onboarding_complete, user_type, password_hash')
     .eq('email', email)
     .single()
   
@@ -71,7 +72,7 @@ export async function getAuthUserById(id: string): Promise<AuthUser | null> {
   
   const { data, error } = await supabase
     .from('users')
-    .select('id, email, name, photos, onboarding_complete')
+    .select('id, email, name, photos, onboarding_complete, user_type')
     .eq('id', id)
     .single()
   

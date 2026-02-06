@@ -1,6 +1,6 @@
 'use server'
 
-import { createServerSupabaseClient } from '@/lib/supabase/server'
+import { createServerSupabaseClient, createAdminSupabaseClient } from '@/lib/supabase/server'
 
 // User type matching the database schema
 export interface DbUser {
@@ -69,7 +69,7 @@ export async function getUserByEmail(email: string): Promise<DbUser | null> {
 }
 
 export async function createUser(user: Partial<DbUser>): Promise<DbUser | null> {
-  const supabase = await createServerSupabaseClient()
+  const supabase = await createAdminSupabaseClient()
   
   const { data, error } = await supabase
     .from('users')
@@ -89,7 +89,7 @@ export async function updateUser(
   id: string, 
   updates: Partial<DbUser>
 ): Promise<DbUser | null> {
-  const supabase = await createServerSupabaseClient()
+  const supabase = await createAdminSupabaseClient()
   
   const { data, error } = await supabase
     .from('users')
@@ -107,7 +107,7 @@ export async function updateUser(
 }
 
 export async function upsertUser(user: Partial<DbUser>): Promise<DbUser | null> {
-  const supabase = await createServerSupabaseClient()
+  const supabase = await createAdminSupabaseClient()
   
   const { data, error } = await supabase
     .from('users')
@@ -172,7 +172,7 @@ export async function getPotentialRoommates(
 }
 
 export async function completeOnboarding(userId: string): Promise<boolean> {
-  const supabase = await createServerSupabaseClient()
+  const supabase = await createAdminSupabaseClient()
   
   const { error } = await supabase
     .from('users')

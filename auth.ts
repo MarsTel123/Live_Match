@@ -180,6 +180,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             token.name = dbUser.name
             token.picture = dbUser.photos?.[0] || null
             token.onboardingComplete = dbUser.onboarding_complete ?? false
+            token.userType = dbUser.user_type ?? 'tenant'
           } else {
             // User not found in DB at all
             token.onboardingComplete = token.onboardingComplete ?? false
@@ -198,6 +199,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.id = token.id as string
         session.user.provider = token.provider as string
         session.user.onboardingComplete = token.onboardingComplete as boolean
+        session.user.userType = (token.userType as 'landlord' | 'tenant') ?? 'tenant'
       }
       return session
     },
@@ -221,6 +223,7 @@ declare module "next-auth" {
       image?: string | null
       provider?: string
       onboardingComplete?: boolean
+      userType?: 'landlord' | 'tenant'
     }
   }
 }

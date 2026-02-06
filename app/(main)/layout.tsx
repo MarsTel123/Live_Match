@@ -13,7 +13,7 @@ export default function MainLayout({
   children: React.ReactNode;
 }) {
   const { data: session, status } = useSession();
-  const { completeOnboarding, userType } = useAppStore();
+  const { completeOnboarding, userType, setUserType } = useAppStore();
   const router = useRouter();
 
   // Sync Zustand with session when session loads
@@ -21,7 +21,11 @@ export default function MainLayout({
     if (session?.user?.onboardingComplete) {
       completeOnboarding();
     }
-  }, [session, completeOnboarding]);
+    // Sync userType from session (DB is the source of truth)
+    if (session?.user?.userType) {
+      setUserType(session.user.userType);
+    }
+  }, [session, completeOnboarding, setUserType]);
 
   // Handle redirects based on session (not Zustand)
   useEffect(() => {
