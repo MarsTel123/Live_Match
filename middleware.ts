@@ -9,6 +9,7 @@ const protectedRoutes = [
   '/chat',
   '/profile',
   '/preferences',
+  '/contracts',
 ]
 
 // Routes that should redirect to app if already authenticated
@@ -30,9 +31,11 @@ export default auth((req) => {
     return NextResponse.redirect(new URL('/auth', nextUrl))
   }
 
-  // Redirect logged-in users away from auth pages to main app
+  // Redirect logged-in users away from auth pages to main app (landlord -> contracts, tenant -> swipe)
   if (isAuthRoute && isLoggedIn) {
-    return NextResponse.redirect(new URL('/swipe/houses', nextUrl))
+    const userType = req.auth?.user?.userType
+    const destination = userType === 'landlord' ? '/contracts' : '/swipe/houses'
+    return NextResponse.redirect(new URL(destination, nextUrl))
   }
 
   return NextResponse.next()

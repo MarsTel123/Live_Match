@@ -73,17 +73,21 @@ export default function OnboardingPage() {
   
   const ALL_STEPS = getSteps();
 
-  // If onboarding is already complete (check session), redirect to main app
+  // If onboarding is already complete (check session), redirect to main app.
+  // Use session.user.userType when Zustand was cleared (e.g. after sign-out/sign-in).
   useEffect(() => {
     if (session?.user?.onboardingComplete) {
       completeOnboarding();
-      if (storedUserType === 'landlord') {
+      const userType = session.user.userType ?? storedUserType;
+      if (userType === 'landlord') {
+        if (!storedUserType) setUserType('landlord');
         router.push('/contracts');
       } else {
+        if (!storedUserType && userType === 'tenant') setUserType('tenant');
         router.push('/swipe/houses');
       }
     }
-  }, [session, completeOnboarding, router, storedUserType]);
+  }, [session, completeOnboarding, router, storedUserType, setUserType]);
   
   const [step, setStep] = useState(0);
   
