@@ -41,7 +41,18 @@ export async function PATCH(request: NextRequest) {
     delete body.email
     delete body.created_at
     
-    const user = await updateUser(session.user.id, body)
+    // Map camelCase from client to snake_case for DB
+    const updates: Record<string, unknown> = { ...body }
+    if (body.userType !== undefined) {
+      updates.user_type = body.userType === 'landlord' ? 'landlord' : 'tenant'
+      delete updates.userType
+    }
+    if (body.propertyAddress !== undefined) {
+      updates.property_address = body.propertyAddress
+      delete updates.propertyAddress
+    }
+    
+    const user = await updateUser(session.user.id, updates)
     
     if (!user) {
       return NextResponse.json({ error: 'Failed to update user' }, { status: 500 })
@@ -63,8 +74,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     
-    // Parse optional profile data from request body
-    let profileData: { age?: number; bio?: string; occupation?: string; phone?: string } = {}
+    // Parse optional profile data from request body (camelCase from client -> snake_case for DB)
+    let profileData: {
+      age?: number
+      bio?: string
+      occupation?: string
+      phone?: string
+      user_type?: 'landlord' | 'tenant'
+      property_address?: string
+    } = {}
     try {
       const body = await request.json()
       profileData = {
@@ -72,13 +90,16 @@ export async function POST(request: NextRequest) {
         bio: body.bio,
         occupation: body.occupation,
         phone: body.phone,
+        // Persist landlord/tenant choice so backend and other devices see it
+        user_type: body.userType === 'landlord' ? 'landlord' : body.userType === 'tenant' ? 'tenant' : undefined,
+        property_address: body.propertyAddress ?? undefined,
       }
     } catch {
       // No body or invalid JSON - that's okay, just complete onboarding
     }
     
     // Update user profile if data provided
-    if (Object.values(profileData).some(v => v !== undefined)) {
+    if (Object.keys(profileData).some(k => profileData[k as keyof typeof profileData] !== undefined)) {
       await updateUser(session.user.id, profileData)
     }
     

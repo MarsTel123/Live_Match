@@ -11,6 +11,8 @@ export interface DbUser {
   age: number | null
   bio: string | null
   photos: string[]
+  user_type: 'landlord' | 'tenant'
+  property_address: string | null
   looking_for: string
   budget_min: number
   budget_max: number
