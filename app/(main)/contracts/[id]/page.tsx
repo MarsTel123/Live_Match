@@ -9,7 +9,7 @@ import {
   DollarSign, Shield, Clock, CreditCard, PawPrint,
   Cigarette, Car, Sofa, Plug, Droplets, FileCheck,
   Key, Bell, AlertTriangle, CheckCircle, Send,
-  XCircle, Edit, Trash2
+  XCircle, Edit, Trash2, Download, Eye
 } from 'lucide-react';
 import type { LeaseContract } from '../../../types';
 
@@ -27,6 +27,7 @@ export default function ContractDetailPage() {
   const { leaseContracts, deleteLeaseContract, updateLeaseContract } = useAppStore();
   const [contract, setContract] = useState<LeaseContract | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   useEffect(() => {
     const found = leaseContracts.find(c => c.id === params.id);
@@ -51,6 +52,33 @@ export default function ContractDetailPage() {
   const handleDelete = () => {
     deleteLeaseContract(contract.id);
     router.push('/contracts');
+  };
+
+  const handleDownload = async () => {
+    if (!contract) return;
+    setIsDownloading(true);
+    try {
+      const response = await fetch('/api/contracts/generate-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(contract),
+      });
+      if (!response.ok) throw new Error('Failed to generate document');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Lease-Agreement-${contract.propertyAddress?.replace(/[^a-zA-Z0-9]/g, '-') || 'Contract'}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error downloading contract:', error);
+      alert('Failed to download contract. Please try again.');
+    } finally {
+      setIsDownloading(false);
+    }
   };
 
   const handleStatusChange = (newStatus: LeaseContract['status']) => {
@@ -256,37 +284,65 @@ export default function ContractDetailPage() {
 
       {/* Actions */}
       <div className="fixed bottom-20 left-0 right-0 px-4 py-4 bg-dark-950/90 backdrop-blur-lg border-t border-dark-800">
-        <div className="flex gap-3">
-          <button
-            onClick={() => router.push(`/contracts/create?edit=${contract.id}`)}
-            className="btn btn-secondary flex-1"
-          >
-            <Edit size={18} />
-            Edit
-          </button>
-          {showDeleteConfirm ? (
-            <>
-              <button
-                onClick={handleDelete}
-                className="btn bg-red-600/20 text-red-400 border border-red-500/30 flex-1"
-              >
-                Confirm Delete
-              </button>
-              <button
-                onClick={() => setShowDeleteConfirm(false)}
-                className="btn btn-secondary"
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex gap-3">
             <button
-              onClick={() => setShowDeleteConfirm(true)}
-              className="btn bg-red-600/10 text-red-400 border border-red-500/20 hover:bg-red-600/20"
+              onClick={() => router.push(`/contracts/${contract.id}/preview`)}
+              className="btn btn-secondary flex-1 py-3"
             >
-              <Trash2 size={18} />
+              <Eye size={18} />
+              Preview
             </button>
-          )}
+            <button
+              onClick={handleDownload}
+              disabled={isDownloading}
+              className="btn btn-primary flex-1 py-3"
+            >
+              {isDownloading ? (
+                <span className="flex items-center gap-2">
+                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Generating...
+                </span>
+              ) : (
+                <>
+                  <Download size={18} />
+                  Download
+                </>
+              )}
+            </button>
+          </div>
+          <div className="flex gap-3">
+            <button
+              onClick={() => router.push(`/contracts/create?edit=${contract.id}`)}
+              className="btn btn-secondary flex-1"
+            >
+              <Edit size={18} />
+              Edit
+            </button>
+            {showDeleteConfirm ? (
+              <>
+                <button
+                  onClick={handleDelete}
+                  className="btn bg-red-600/20 text-red-400 border border-red-500/30 flex-1"
+                >
+                  Confirm Delete
+                </button>
+                <button
+                  onClick={() => setShowDeleteConfirm(false)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setShowDeleteConfirm(true)}
+                className="btn bg-red-600/10 text-red-400 border border-red-500/20 hover:bg-red-600/20"
+              >
+                <Trash2 size={18} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

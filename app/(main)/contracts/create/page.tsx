@@ -361,6 +361,28 @@ export default function CreateContractPage() {
     
     addLeaseContract(contract);
     
+    // Generate and download the filled lease agreement DOCX
+    try {
+      const response = await fetch('/api/contracts/generate-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(contract),
+      });
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Lease-Agreement-${propertyAddress?.replace(/[^a-zA-Z0-9]/g, '-') || 'Contract'}.docx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      console.error('Error generating contract document:', error);
+    }
+    
     setTimeout(() => {
       setIsSubmitting(false);
       router.push('/contracts');
