@@ -21,9 +21,9 @@ export default function MainLayout({
     if (session?.user?.onboardingComplete) {
       completeOnboarding();
     }
-    // Only sync userType from session if Zustand doesn't already have one.
-    // This prevents overwriting a freshly-set value (e.g. from onboarding)
-    // with a stale session value that hasn't refreshed yet.
+    // Sync userType from session to Zustand so it persists to localStorage.
+    // Only overwrite if Zustand doesn't already have a value, to avoid
+    // clobbering a freshly-set value from onboarding with a stale session.
     if (session?.user?.userType && !userType) {
       setUserType(session.user.userType);
     }
@@ -56,10 +56,16 @@ export default function MainLayout({
     );
   }
 
+  // Determine landlord status from EITHER Zustand or session.
+  // - After fresh onboarding: Zustand has 'landlord' immediately, session may lag
+  // - After login (returning user): session has 'landlord' from DB, Zustand may be null
+  // - After page refresh: both should agree (Zustand from localStorage, session from JWT)
+  const isLandlord = userType === 'landlord' || session?.user?.userType === 'landlord';
+
   return (
     <div className="min-h-screen pb-20 bg-gradient-dark pattern-grid">
       {children}
-      {userType === 'landlord' ? <LandlordNavigation /> : <Navigation />}
+      {isLandlord ? <LandlordNavigation /> : <Navigation />}
     </div>
   );
 }

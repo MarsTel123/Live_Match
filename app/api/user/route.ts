@@ -100,7 +100,10 @@ export async function POST(request: NextRequest) {
     
     // Update user profile if data provided
     if (Object.keys(profileData).some(k => profileData[k as keyof typeof profileData] !== undefined)) {
-      await updateUser(session.user.id, profileData)
+      const updateResult = await updateUser(session.user.id, profileData)
+      if (!updateResult) {
+        console.error('updateUser failed for user', session.user.id, '– profile data may not have been saved')
+      }
     }
     
     // Use the auth-db function that tries both ID and email

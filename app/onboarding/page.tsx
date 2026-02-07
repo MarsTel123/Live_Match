@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -73,9 +73,15 @@ export default function OnboardingPage() {
   
   const ALL_STEPS = getSteps();
 
-  // If onboarding is already complete (check session), redirect to main app
+  // Ref to prevent the redirect useEffect from firing during local onboarding completion.
+  // Without this, updateSession() triggers the useEffect which overwrites the Zustand
+  // userType with a potentially stale session value before the JWT fully refreshes.
+  const isCompletingLocallyRef = useRef(false);
+
+  // If onboarding is already complete (check session), redirect to main app.
+  // This handles the case where a returning user visits /onboarding after login.
   useEffect(() => {
-    if (session?.user?.onboardingComplete) {
+    if (session?.user?.onboardingComplete && !isCompletingLocallyRef.current) {
       completeOnboarding();
       // Use session userType (DB source of truth) instead of Zustand storedUserType,
       // which may be null after a fresh login/logout cycle
@@ -169,14 +175,21 @@ export default function OnboardingPage() {
       }
       completeOnboarding();
       
-      // Trigger session update to refresh onboardingComplete in token
+      // Prevent the redirect useEffect from firing when updateSession triggers
+      // a session change — handleCompleteOnboarding manages the redirect itself.
+      isCompletingLocallyRef.current = true;
+      
+      // Trigger session update to refresh onboardingComplete and userType in JWT
       await updateSession();
       
-      // Redirect based on user type
+      // Use hard navigation (window.location) instead of router.push() to ensure
+      // the destination page loads with a completely fresh session from the JWT cookie.
+      // router.push() does a soft client-side nav where the SessionProvider context
+      // may still hold stale data, causing the wrong navbar to render.
       if (selectedUserType === 'landlord') {
-        router.push('/contracts');
+        window.location.href = '/contracts';
       } else {
-        router.push('/swipe/houses');
+        window.location.href = '/swipe/houses';
       }
     } catch (error) {
       console.error('Error completing onboarding:', error);
@@ -186,9 +199,9 @@ export default function OnboardingPage() {
       }
       completeOnboarding();
       if (selectedUserType === 'landlord') {
-        router.push('/contracts');
+        window.location.href = '/contracts';
       } else {
-        router.push('/swipe/houses');
+        window.location.href = '/swipe/houses';
       }
     } finally {
       setIsSubmitting(false);
