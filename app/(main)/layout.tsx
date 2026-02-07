@@ -54,10 +54,13 @@ export default function MainLayout({
     );
   }
 
+  // Prefer session userType (DB source of truth) over Zustand for navbar
+  const effectiveUserType = session?.user?.userType || userType;
+
   return (
     <div className="min-h-screen pb-20 bg-gradient-dark pattern-grid">
       {children}
-      {userType === 'landlord' ? <LandlordNavigation /> : <Navigation />}
+      {effectiveUserType === 'landlord' ? <LandlordNavigation /> : <Navigation />}
     </div>
   );
 }

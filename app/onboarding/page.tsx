@@ -77,13 +77,19 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (session?.user?.onboardingComplete) {
       completeOnboarding();
-      if (storedUserType === 'landlord') {
+      // Use session userType (DB source of truth) instead of Zustand storedUserType,
+      // which may be null after a fresh login/logout cycle
+      const sessionUserType = session.user.userType;
+      if (sessionUserType) {
+        setUserType(sessionUserType);
+      }
+      if (sessionUserType === 'landlord') {
         router.push('/contracts');
       } else {
         router.push('/swipe/houses');
       }
     }
-  }, [session, completeOnboarding, router, storedUserType]);
+  }, [session, completeOnboarding, router, setUserType]);
   
   const [step, setStep] = useState(0);
   

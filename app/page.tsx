@@ -14,6 +14,9 @@ export default function LandingPage() {
   const { logout } = useAppStore();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  // Determine the correct app URL based on user type
+  const appUrl = session?.user?.userType === 'landlord' ? '/contracts' : '/swipe/houses';
+
   const handleSignOut = async () => {
     logout(); // Clear Zustand store
     await signOut({ callbackUrl: '/' }); // Sign out of NextAuth
@@ -102,7 +105,7 @@ export default function LandingPage() {
             {session ? (
               <>
                 <button 
-                  onClick={() => handleNavigate('/swipe/houses')}
+                  onClick={() => handleNavigate(appUrl)}
                   className="btn btn-primary text-sm py-2 px-4"
                 >
                   Go to App
@@ -168,7 +171,7 @@ export default function LandingPage() {
                 {session ? (
                   <>
                     <button 
-                      onClick={() => handleNavigate('/swipe/houses')}
+                      onClick={() => handleNavigate(appUrl)}
                       className="btn btn-primary w-full py-3"
                     >
                       Go to App
@@ -256,7 +259,7 @@ export default function LandingPage() {
           {session ? (
             <>
               <button 
-                onClick={() => handleNavigate('/swipe/houses')} 
+                onClick={() => handleNavigate(appUrl)} 
                 className="btn btn-primary flex-1 text-center py-4 text-base"
               >
                 Go to App
