@@ -3,13 +3,17 @@ import { NextResponse } from "next/server"
 
 // Routes that require authentication
 const protectedRoutes = [
-  '/swipe',
-  '/saved',
+  '/browse',
+  '/applicants',
+  '/properties',
   '/matches',
   '/chat',
   '/profile',
   '/preferences',
   '/contracts',
+  // Legacy routes (redirect to new ones)
+  '/swipe',
+  '/saved',
 ]
 
 // Routes that should redirect to app if already authenticated
@@ -34,8 +38,16 @@ export default auth((req) => {
   // Redirect logged-in users away from auth pages to main app
   if (isAuthRoute && isLoggedIn) {
     const userType = req.auth?.user?.userType
-    const redirectUrl = userType === 'landlord' ? '/contracts' : '/swipe/houses'
+    const redirectUrl = userType === 'landlord' ? '/applicants' : '/browse'
     return NextResponse.redirect(new URL(redirectUrl, nextUrl))
+  }
+
+  // Redirect legacy routes to new ones
+  if (nextUrl.pathname.startsWith('/swipe/houses') || nextUrl.pathname.startsWith('/swipe')) {
+    return NextResponse.redirect(new URL('/browse', nextUrl))
+  }
+  if (nextUrl.pathname.startsWith('/saved')) {
+    return NextResponse.redirect(new URL('/browse', nextUrl))
   }
 
   return NextResponse.next()

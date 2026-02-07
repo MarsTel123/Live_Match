@@ -216,11 +216,16 @@ export async function sendVerificationSMS(
 // Update user verification status
 export async function markUserVerified(
   userId: string,
-  type: 'email' | 'phone'
+  type: 'email' | 'phone' | 'edu_email'
 ): Promise<boolean> {
   const supabase = getSupabaseClient()
 
-  const updateField = type === 'email' ? 'email_verified' : 'phone_verified'
+  const fieldMap: Record<string, string> = {
+    email: 'email_verified',
+    phone: 'phone_verified',
+    edu_email: 'edu_email_verified',
+  }
+  const updateField = fieldMap[type]
 
   const { error } = await supabase
     .from('users')
@@ -239,12 +244,13 @@ export async function markUserVerified(
 export async function getUserVerificationStatus(userId: string): Promise<{
   emailVerified: boolean
   phoneVerified: boolean
+  eduEmailVerified: boolean
 } | null> {
   const supabase = getSupabaseClient()
 
   const { data, error } = await supabase
     .from('users')
-    .select('email_verified, phone_verified')
+    .select('email_verified, phone_verified, edu_email_verified')
     .eq('id', userId)
     .single()
 
@@ -256,5 +262,16 @@ export async function getUserVerificationStatus(userId: string): Promise<{
   return {
     emailVerified: data?.email_verified ?? false,
     phoneVerified: data?.phone_verified ?? false,
+    eduEmailVerified: data?.edu_email_verified ?? false,
   }
+}
+
+// Get swipe limit for a user based on verification level
+export function getSwipeLimitForUser(verification: {
+  phoneVerified: boolean
+  eduEmailVerified: boolean
+}): number {
+  if (verification.eduEmailVerified && verification.phoneVerified) return 50
+  if (verification.phoneVerified) return 20
+  return 10
 }

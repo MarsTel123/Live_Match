@@ -1,29 +1,45 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { useAppStore } from '../store';
-import { MUST_HAVE_OPTIONS, type LookingFor, type UserType } from '../types';
-import { 
-  ArrowRight, ArrowLeft, Home, Users, Heart, 
-  DollarSign, MapPin, Calendar, CheckCircle, Sparkles,
-  User, Phone, Briefcase, FileText, ShieldCheck, Building2, UserSearch
+import {
+  STUDENT_TYPE_LABELS,
+  FUNDING_SOURCE_LABELS,
+  LANDLORD_PRIORITY_LABELS,
+  LANDLORD_DEALBREAKER_LABELS,
+  VERIFICATION_REQUIREMENT_LABELS,
+  ACADEMIC_TERM_LABELS,
+} from '../types';
+import type {
+  UserType,
+  StudentType,
+  FundingSource,
+  LandlordPriority,
+  LandlordDealbreaker,
+  VerificationRequirement,
+  AcademicTerm,
+  School,
+} from '../types';
+import {
+  ArrowRight, ArrowLeft, CheckCircle, GraduationCap,
+  User, Phone, DollarSign, MapPin, Calendar,
+  Building2, UserSearch, ShieldCheck, Briefcase, FileText,
+  School as SchoolIcon, Users, Shield, Ban, Clock,
 } from 'lucide-react';
 import { VerificationModal, LocationSearch } from '../components';
-import LocationMap from '../components/LocationMap';
-import type { SearchLocation } from '../types';
 import type { LocationResult } from '../components/LocationSearch';
 
-// User type selection step (first for everyone)
+// ============================================================
+// Step Definitions
+// ============================================================
+
 const USER_TYPE_STEP = [
-  { id: 'user-type', title: 'Are you a landlord or tenant?' },
+  { id: 'user-type', title: 'Welcome to LiveMatch' },
 ];
 
-// Profile info step comes first for all users
-// Google users need: phone, age, bio, occupation
-// Email+Phone users need: age, bio, occupation
 const PROFILE_STEPS_GOOGLE = [
   { id: 'profile-phone', title: 'Add your phone number' },
   { id: 'profile-info', title: 'Tell us about yourself' },
@@ -33,99 +49,156 @@ const PROFILE_STEPS_EMAIL = [
   { id: 'profile-info', title: 'Tell us about yourself' },
 ];
 
-// Tenant preference steps (includes location map)
-const TENANT_PREFERENCE_STEPS = [
-  { id: 'looking-for', title: 'What are you looking for?' },
-  { id: 'budget', title: 'What\'s your budget?' },
-  { id: 'location', title: 'Where do you want to live?' },
-  { id: 'move-in', title: 'When do you want to move?' },
-  { id: 'must-haves', title: 'What are your must-haves?' },
-  { id: 'nice-to-haves', title: 'Any nice-to-haves?' },
+// Student-specific onboarding
+const STUDENT_STEPS = [
+  { id: 'school-select', title: 'Select your school' },
+  { id: 'student-details', title: 'Student details' },
+  { id: 'term-dates', title: 'When do you need housing?' },
+  { id: 'neighborhood', title: 'Where do you want to live?' },
+  { id: 'budget-funding', title: 'Budget & funding' },
 ];
 
-// Landlord preference steps (property address instead of map)
-const LANDLORD_PREFERENCE_STEPS = [
-  { id: 'property-address', title: 'Where is your property?' },
+// Landlord-specific onboarding
+const LANDLORD_STEPS = [
+  { id: 'campus-select', title: 'Which campus are you near?' },
+  { id: 'property-details', title: 'Property details' },
+  { id: 'student-prefs', title: 'Student preferences' },
+  { id: 'verification-reqs', title: 'Verification requirements' },
+  { id: 'priorities-dealbreakers', title: 'Priorities & dealbreakers' },
 ];
 
 export default function OnboardingPage() {
   const router = useRouter();
   const { data: session, update: updateSession } = useSession();
-  const { updateUserPreferences, completeOnboarding, setUser, setUserType, userType: storedUserType } = useAppStore();
+  const {
+    completeOnboarding, setUser, setUserType, setSchools,
+    userType: storedUserType, schools: storedSchools,
+  } = useAppStore();
 
-  // Determine if user signed in with Google (needs phone) or email (already has phone)
   const isGoogleUser = session?.user?.provider === 'google';
-  
-  // User type selection
+
+  // ============================================================
+  // State
+  // ============================================================
+
+  // User type
   const [selectedUserType, setSelectedUserType] = useState<UserType | null>(storedUserType);
-  
-  // Build steps based on auth method and user type
-  const PROFILE_STEPS = isGoogleUser ? PROFILE_STEPS_GOOGLE : PROFILE_STEPS_EMAIL;
-  
-  // Dynamically build ALL_STEPS based on user type
-  const getSteps = () => {
-    const baseSteps = [...USER_TYPE_STEP, ...PROFILE_STEPS];
-    if (selectedUserType === 'landlord') {
-      return [...baseSteps, ...LANDLORD_PREFERENCE_STEPS];
-    }
-    return [...baseSteps, ...TENANT_PREFERENCE_STEPS];
-  };
-  
-  const ALL_STEPS = getSteps();
 
-  // Ref to prevent the redirect useEffect from firing during local onboarding completion.
-  // Without this, updateSession() triggers the useEffect which overwrites the Zustand
-  // userType with a potentially stale session value before the JWT fully refreshes.
-  const isCompletingLocallyRef = useRef(false);
-
-  // If onboarding is already complete (check session), redirect to main app.
-  // This handles the case where a returning user visits /onboarding after login.
-  useEffect(() => {
-    if (session?.user?.onboardingComplete && !isCompletingLocallyRef.current) {
-      completeOnboarding();
-      // Use session userType (DB source of truth) instead of Zustand storedUserType,
-      // which may be null after a fresh login/logout cycle
-      const sessionUserType = session.user.userType;
-      if (sessionUserType) {
-        setUserType(sessionUserType);
-      }
-      if (sessionUserType === 'landlord') {
-        router.push('/contracts');
-      } else {
-        router.push('/swipe/houses');
-      }
-    }
-  }, [session, completeOnboarding, router, setUserType]);
-  
-  const [step, setStep] = useState(0);
-  
-  // Profile info state
+  // Profile
   const [phone, setPhone] = useState('');
   const [age, setAge] = useState('');
   const [bio, setBio] = useState('');
   const [occupation, setOccupation] = useState('');
-  
-  // Tenant preference state
-  const [lookingFor, setLookingFor] = useState<LookingFor>('both');
-  const [budgetMin, setBudgetMin] = useState(1000);
-  const [budgetMax, setBudgetMax] = useState(3000);
-  const [locationRadius, setLocationRadius] = useState(15);
-  const [searchLocation, setSearchLocation] = useState<SearchLocation | null>(null);
-  const [neighborhoods, setNeighborhoods] = useState<string[]>([]);
-  const [moveInDate, setMoveInDate] = useState('');
-  const [mustHaves, setMustHaves] = useState<string[]>([]);
-  const [niceToHaves, setNiceToHaves] = useState<string[]>([]);
-  
+
+  // Schools data
+  const [schools, setLocalSchools] = useState<School[]>(storedSchools || []);
+  const [schoolsLoading, setSchoolsLoading] = useState(false);
+
+  // Student-specific state
+  const [selectedSchoolId, setSelectedSchoolId] = useState('');
+  const [studentType, setStudentType] = useState<StudentType>('undergraduate');
+  const [graduationYear, setGraduationYear] = useState(new Date().getFullYear() + 2);
+  const [eduEmail, setEduEmail] = useState('');
+  const [selectedTerms, setSelectedTerms] = useState<{ term: AcademicTerm; year: number }[]>([]);
+  const [leaseDurationMonths, setLeaseDurationMonths] = useState(12);
+  const [selectedNeighborhoods, setSelectedNeighborhoods] = useState<string[]>([]);
+  const [locationRadius, setLocationRadius] = useState(5);
+  const [budgetMin, setBudgetMin] = useState(800);
+  const [budgetMax, setBudgetMax] = useState(2500);
+  const [fundingSources, setFundingSources] = useState<FundingSource[]>([]);
+
   // Landlord-specific state
+  const [selectedCampusIds, setSelectedCampusIds] = useState<string[]>([]);
   const [propertyAddress, setPropertyAddress] = useState('');
-  
+  const [preferredStudentTypes, setPreferredStudentTypes] = useState<StudentType[]>([]);
+  const [minLeaseMonths, setMinLeaseMonths] = useState(6);
+  const [maxLeaseMonths, setMaxLeaseMonths] = useState(12);
+  const [verificationReqs, setVerificationReqs] = useState<VerificationRequirement[]>([]);
+  const [landlordPriorities, setLandlordPriorities] = useState<LandlordPriority[]>([]);
+  const [landlordDealbreakers, setLandlordDealbreakers] = useState<LandlordDealbreaker[]>([]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showVerification, setShowVerification] = useState(false);
   const [phoneVerified, setPhoneVerified] = useState(false);
 
+  const isCompletingLocallyRef = useRef(false);
+
+  // ============================================================
+  // Steps calculation
+  // ============================================================
+
+  const PROFILE_STEPS = isGoogleUser ? PROFILE_STEPS_GOOGLE : PROFILE_STEPS_EMAIL;
+
+  const getSteps = useCallback(() => {
+    const baseSteps = [...USER_TYPE_STEP, ...PROFILE_STEPS];
+    if (selectedUserType === 'landlord') {
+      return [...baseSteps, ...LANDLORD_STEPS];
+    }
+    return [...baseSteps, ...STUDENT_STEPS];
+  }, [selectedUserType, PROFILE_STEPS]);
+
+  const ALL_STEPS = getSteps();
+  const [step, setStep] = useState(0);
   const currentStep = ALL_STEPS[step];
   const isLastStep = step === ALL_STEPS.length - 1;
   const progress = ((step + 1) / ALL_STEPS.length) * 100;
+
+  // ============================================================
+  // Effects
+  // ============================================================
+
+  // Redirect if already onboarded
+  useEffect(() => {
+    if (session?.user?.onboardingComplete && !isCompletingLocallyRef.current) {
+      completeOnboarding();
+      const sessionUserType = session.user.userType;
+      if (sessionUserType) setUserType(sessionUserType);
+      if (sessionUserType === 'landlord') {
+        router.push('/applicants');
+      } else {
+        router.push('/browse');
+      }
+    }
+  }, [session, completeOnboarding, router, setUserType]);
+
+  // Fetch schools
+  useEffect(() => {
+    async function fetchSchools() {
+      if (schools.length > 0) return;
+      setSchoolsLoading(true);
+      try {
+        const res = await fetch('/api/schools');
+        const data = await res.json();
+        if (data.schools) {
+          const mapped = data.schools.map((s: Record<string, unknown>) => ({
+            id: s.id,
+            name: s.name,
+            fullName: s.full_name,
+            city: s.city,
+            state: s.state,
+            latitude: s.latitude,
+            longitude: s.longitude,
+            defaultNeighborhoods: s.default_neighborhoods || [],
+            academicTerms: s.academic_terms || {},
+            isActive: s.is_active,
+          })) as School[];
+          setLocalSchools(mapped);
+          setSchools(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to fetch schools:', err);
+      } finally {
+        setSchoolsLoading(false);
+      }
+    }
+    fetchSchools();
+  }, []);
+
+  // ============================================================
+  // Helpers
+  // ============================================================
+
+  const selectedSchool = schools.find(s => s.id === selectedSchoolId);
 
   const formatPhoneNumber = (value: string) => {
     const digits = value.replace(/\D/g, '');
@@ -135,110 +208,137 @@ export default function OnboardingPage() {
   };
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const formatted = formatPhoneNumber(e.target.value);
-    setPhone(formatted);
+    setPhone(formatPhoneNumber(e.target.value));
   };
 
-  // Function to complete onboarding in both local state and database
+  const toggleArrayItem = <T,>(array: T[], item: T): T[] => {
+    return array.includes(item)
+      ? array.filter(i => i !== item)
+      : [...array, item];
+  };
+
+  const toggleTerm = (term: AcademicTerm, year: number) => {
+    const exists = selectedTerms.find(t => t.term === term && t.year === year);
+    if (exists) {
+      setSelectedTerms(selectedTerms.filter(t => !(t.term === term && t.year === year)));
+    } else {
+      setSelectedTerms([...selectedTerms, { term, year }]);
+    }
+  };
+
+  // Calculate academic term date range from selected terms
+  const getTermDateRange = () => {
+    if (selectedTerms.length === 0 || !selectedSchool) return { start: '', end: '' };
+    const sorted = [...selectedTerms].sort((a, b) => {
+      if (a.year !== b.year) return a.year - b.year;
+      const order: AcademicTerm[] = ['winter', 'spring', 'summer', 'fall'];
+      return order.indexOf(a.term) - order.indexOf(b.term);
+    });
+    const firstTerm = sorted[0];
+    const lastTerm = sorted[sorted.length - 1];
+    const terms = selectedSchool.academicTerms;
+    const startDate = terms?.[String(firstTerm.year)]?.[firstTerm.term]?.start || '';
+    const endDate = terms?.[String(lastTerm.year)]?.[lastTerm.term]?.end || '';
+    return { start: startDate, end: endDate };
+  };
+
+  // ============================================================
+  // Validation
+  // ============================================================
+
+  const canProceed = () => {
+    if (!currentStep) return false;
+    switch (currentStep.id) {
+      case 'user-type': return selectedUserType !== null;
+      case 'profile-phone': return phone.replace(/\D/g, '').length === 10;
+      case 'profile-info': return age !== '' && parseInt(age) >= 18 && parseInt(age) <= 120;
+      case 'school-select': return selectedSchoolId !== '';
+      case 'student-details': return studentType !== null && graduationYear >= new Date().getFullYear();
+      case 'term-dates': return selectedTerms.length > 0;
+      case 'neighborhood': return true; // neighborhoods are optional
+      case 'budget-funding': return budgetMin > 0 && budgetMax > budgetMin && fundingSources.length > 0;
+      case 'campus-select': return selectedCampusIds.length > 0;
+      case 'property-details': return propertyAddress.trim().length > 0;
+      case 'student-prefs': return preferredStudentTypes.length > 0;
+      case 'verification-reqs': return true; // optional
+      case 'priorities-dealbreakers': return landlordPriorities.length > 0;
+      default: return true;
+    }
+  };
+
+  // ============================================================
+  // Submit
+  // ============================================================
+
   const handleCompleteOnboarding = async () => {
     setIsSubmitting(true);
-    
     try {
-      // Save profile info and preferences to database via API
       const profileData: Record<string, unknown> = {
+        userType: selectedUserType,
         age: age ? parseInt(age) : undefined,
         bio: bio || undefined,
         occupation: occupation || undefined,
-        userType: selectedUserType,
       };
-      
-      // Add phone for Google users
+
       if (isGoogleUser && phone) {
         profileData.phone = phone.replace(/\D/g, '');
       }
-      
-      // Add landlord-specific data
+
+      if (selectedUserType === 'tenant') {
+        const termRange = getTermDateRange();
+        profileData.schoolId = selectedSchoolId;
+        profileData.studentType = studentType;
+        profileData.graduationYear = graduationYear;
+        profileData.eduEmail = eduEmail || undefined;
+        profileData.fundingSources = fundingSources;
+        profileData.academicTermStart = termRange.start || undefined;
+        profileData.academicTermEnd = termRange.end || undefined;
+        profileData.leaseDurationMonths = leaseDurationMonths;
+        profileData.budgetMin = budgetMin;
+        profileData.budgetMax = budgetMax;
+        profileData.locationRadius = locationRadius;
+        profileData.preferredNeighborhoods = selectedNeighborhoods;
+      }
+
       if (selectedUserType === 'landlord') {
         profileData.propertyAddress = propertyAddress;
+        profileData.targetSchoolIds = selectedCampusIds;
+        profileData.preferredStudentTypes = preferredStudentTypes;
+        profileData.verificationRequirements = verificationReqs;
+        profileData.landlordPriorities = landlordPriorities;
+        profileData.landlordDealbreakers = landlordDealbreakers;
+        profileData.minLeaseMonths = minLeaseMonths;
+        profileData.maxLeaseMonths = maxLeaseMonths;
       }
-      
-      // Save to database via API
+
       await fetch('/api/user', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(profileData),
       });
-      
-      // Update local state
-      if (selectedUserType) {
-        setUserType(selectedUserType);
-      }
+
+      if (selectedUserType) setUserType(selectedUserType);
       completeOnboarding();
-      
-      // Prevent the redirect useEffect from firing when updateSession triggers
-      // a session change — handleCompleteOnboarding manages the redirect itself.
       isCompletingLocallyRef.current = true;
-      
-      // Trigger session update to refresh onboardingComplete and userType in JWT
       await updateSession();
-      
-      // Use hard navigation (window.location) instead of router.push() to ensure
-      // the destination page loads with a completely fresh session from the JWT cookie.
-      // router.push() does a soft client-side nav where the SessionProvider context
-      // may still hold stale data, causing the wrong navbar to render.
+
       if (selectedUserType === 'landlord') {
-        window.location.href = '/contracts';
+        window.location.href = '/applicants';
       } else {
-        window.location.href = '/swipe/houses';
+        window.location.href = '/browse';
       }
     } catch (error) {
       console.error('Error completing onboarding:', error);
-      // Still complete locally and navigate even if API fails
-      if (selectedUserType) {
-        setUserType(selectedUserType);
-      }
+      if (selectedUserType) setUserType(selectedUserType);
       completeOnboarding();
-      if (selectedUserType === 'landlord') {
-        window.location.href = '/contracts';
-      } else {
-        window.location.href = '/swipe/houses';
-      }
+      window.location.href = selectedUserType === 'landlord' ? '/applicants' : '/browse';
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const canProceed = () => {
-    if (!currentStep) return false;
-    
-    switch (currentStep.id) {
-      case 'user-type':
-        return selectedUserType !== null;
-      case 'profile-phone':
-        return phone.replace(/\D/g, '').length === 10;
-      case 'profile-info':
-        return age && parseInt(age) >= 18 && parseInt(age) <= 120;
-      case 'property-address':
-        return propertyAddress.trim().length > 0;
-      default:
-        return true;
-    }
-  };
-
   const handleNext = async () => {
     if (isLastStep) {
-      // Save preferences and complete onboarding
-      updateUserPreferences({
-        lookingFor,
-        budgetMin,
-        budgetMax,
-        locationRadius,
-        searchLocation,
-        moveInDate: moveInDate || new Date().toISOString(),
-        mustHaves,
-        niceToHaves,
-        preferredNeighborhoods: neighborhoods,
-      });
       await handleCompleteOnboarding();
     } else {
       setStep(step + 1);
@@ -246,33 +346,17 @@ export default function OnboardingPage() {
   };
 
   const handleBack = () => {
-    if (step > 0) {
-      setStep(step - 1);
-    }
+    if (step > 0) setStep(step - 1);
   };
 
-  const toggleMustHave = (item: string) => {
-    if (mustHaves.includes(item)) {
-      setMustHaves(mustHaves.filter(i => i !== item));
-    } else {
-      setMustHaves([...mustHaves, item]);
-    }
-  };
-
-  const toggleNiceToHave = (item: string) => {
-    if (niceToHaves.includes(item)) {
-      setNiceToHaves(niceToHaves.filter(i => i !== item));
-    } else if (!mustHaves.includes(item)) {
-      setNiceToHaves([...niceToHaves, item]);
-    }
-  };
-
+  // ============================================================
+  // Render
+  // ============================================================
 
   return (
     <div className="min-h-screen flex flex-col px-6 py-8 bg-gradient-radial pattern-grid relative">
-      {/* Background glow */}
       <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-purple-600/10 rounded-full blur-[120px] pointer-events-none" />
-      
+
       {/* Progress Bar */}
       <div className="mb-6 relative z-10">
         <div className="flex items-center justify-between text-sm mb-2">
@@ -292,17 +376,11 @@ export default function OnboardingPage() {
       {/* Header */}
       <div className="flex items-center gap-3 mb-6 relative z-10">
         {step > 0 && (
-          <button
-            onClick={handleBack}
-            className="w-10 h-10 rounded-full hover:bg-dark-700 flex items-center justify-center transition-colors"
-          >
+          <button onClick={handleBack} className="w-10 h-10 rounded-full hover:bg-dark-700 flex items-center justify-center transition-colors">
             <ArrowLeft size={20} className="text-slate-200" />
           </button>
         )}
-        <h1 
-          className="text-2xl font-bold text-slate-100 flex-1"
-          style={{ fontFamily: 'var(--font-bricolage)' }}
-        >
+        <h1 className="text-2xl font-bold text-slate-100 flex-1" style={{ fontFamily: 'var(--font-bricolage)' }}>
           {currentStep?.title}
         </h1>
       </div>
@@ -317,137 +395,62 @@ export default function OnboardingPage() {
             exit={{ opacity: 0, x: -20 }}
             transition={{ duration: 0.3 }}
           >
-            {/* User Type Selection Step */}
+            {/* ============ USER TYPE ============ */}
             {currentStep?.id === 'user-type' && (
               <div className="space-y-3">
                 <div className="text-center mb-6">
-                  <p className="text-slate-400">
-                    Choose your role to get the best experience
-                  </p>
+                  <p className="text-slate-400">Off-campus housing built around your campus life</p>
                 </div>
                 {[
-                  { 
-                    value: 'tenant' as UserType, 
-                    icon: <UserSearch size={24} />, 
-                    title: 'I\'m looking for a place', 
-                    desc: 'Find your perfect home or roommates' 
-                  },
-                  { 
-                    value: 'landlord' as UserType, 
-                    icon: <Building2 size={24} />, 
-                    title: 'I\'m a landlord', 
-                    desc: 'List your property and create contracts' 
-                  },
+                  { value: 'tenant' as UserType, icon: <GraduationCap size={24} />, title: 'I\'m a student', desc: 'Find housing near your campus' },
+                  { value: 'landlord' as UserType, icon: <Building2 size={24} />, title: 'I own property near campus', desc: 'Find verified student renters' },
                 ].map((option) => (
-                  <button
-                    key={option.value}
-                    onClick={() => setSelectedUserType(option.value)}
+                  <button key={option.value} onClick={() => setSelectedUserType(option.value)}
                     className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
-                      selectedUserType === option.value
-                        ? 'border-purple-500 bg-purple-600/10'
-                        : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
-                    }`}
-                  >
+                      selectedUserType === option.value ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                    }`}>
                     <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${
                       selectedUserType === option.value ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
-                    }`}>
-                      {option.icon}
-                    </div>
+                    }`}>{option.icon}</div>
                     <div className="flex-1">
                       <p className="font-semibold text-slate-100">{option.title}</p>
                       <p className="text-sm text-slate-400">{option.desc}</p>
                     </div>
-                    {selectedUserType === option.value && (
-                      <CheckCircle className="text-purple-400" size={24} />
-                    )}
+                    {selectedUserType === option.value && <CheckCircle className="text-purple-400" size={24} />}
                   </button>
                 ))}
               </div>
             )}
 
-            {/* Property Address Step (Landlords only) */}
-            {currentStep?.id === 'property-address' && (
-              <div className="space-y-6">
-                <div className="text-center mb-8">
-                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
-                    <MapPin className="text-purple-400" size={32} />
-                  </div>
-                  <p className="text-slate-400">
-                    Enter the address of the property you want to rent out
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Property Address
-                  </label>
-                  <LocationSearch
-                    value={propertyAddress ? { address: propertyAddress, latitude: 0, longitude: 0 } : null}
-                    onChange={(location: LocationResult | null) => {
-                      setPropertyAddress(location?.address || '');
-                    }}
-                    placeholder="Search for your property address..."
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Profile Phone Step (Google users only) */}
+            {/* ============ PROFILE PHONE (Google only) ============ */}
             {currentStep?.id === 'profile-phone' && (
               <div className="space-y-6">
                 <div className="text-center mb-8">
                   <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
                     <Phone className="text-purple-400" size={32} />
                   </div>
-                  <p className="text-slate-400">
-                    We need your phone number to help you connect with roommates
-                  </p>
+                  <p className="text-slate-400">We need your phone number to verify your identity</p>
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Phone Number
-                  </label>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Phone Number</label>
                   <div className="flex gap-3">
-                    <input
-                      type="tel"
-                      value={phone}
-                      onChange={handlePhoneChange}
-                      placeholder="(555) 555-5555"
-                      className="input text-lg flex-1"
-                    />
+                    <input type="tel" value={phone} onChange={handlePhoneChange} placeholder="(555) 555-5555" className="input text-lg flex-1" />
                     {phone.replace(/\D/g, '').length === 10 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowVerification(true)}
+                      <button type="button" onClick={() => setShowVerification(true)}
                         className={`btn ${phoneVerified ? 'bg-emerald-600 text-white' : 'btn-secondary'} whitespace-nowrap`}
-                        disabled={phoneVerified}
-                      >
-                        {phoneVerified ? (
-                          <>
-                            <CheckCircle size={18} />
-                            Verified
-                          </>
-                        ) : (
-                          <>
-                            <ShieldCheck size={18} />
-                            Verify
-                          </>
-                        )}
+                        disabled={phoneVerified}>
+                        {phoneVerified ? (<><CheckCircle size={18} /> Verified</>) : (<><ShieldCheck size={18} /> Verify</>)}
                       </button>
                     )}
                   </div>
                   {phoneVerified && (
-                    <p className="text-xs text-emerald-400 mt-2 flex items-center gap-1">
-                      <CheckCircle size={12} />
-                      Your phone number has been verified
-                    </p>
+                    <p className="text-xs text-emerald-400 mt-2 flex items-center gap-1"><CheckCircle size={12} /> Your phone number has been verified</p>
                   )}
                 </div>
               </div>
             )}
 
-            {/* Profile Info Step */}
+            {/* ============ PROFILE INFO ============ */}
             {currentStep?.id === 'profile-info' && (
               <div className="space-y-6">
                 <div className="text-center mb-6">
@@ -455,266 +458,365 @@ export default function OnboardingPage() {
                     <User className="text-purple-400" size={32} />
                   </div>
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    <Calendar size={14} className="inline mr-1" />
-                    Age *
-                  </label>
-                  <input
-                    type="number"
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    placeholder="Your age"
-                    min="18"
-                    max="120"
-                    className="input"
-                    required
-                  />
+                  <label className="block text-sm font-medium text-slate-300 mb-2"><Calendar size={14} className="inline mr-1" /> Age *</label>
+                  <input type="number" value={age} onChange={(e) => setAge(e.target.value)} placeholder="Your age" min="18" max="120" className="input" required />
                   <p className="text-xs text-slate-500 mt-1">Must be 18 or older</p>
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    <Briefcase size={14} className="inline mr-1" />
-                    Occupation
-                  </label>
-                  <input
-                    type="text"
-                    value={occupation}
-                    onChange={(e) => setOccupation(e.target.value)}
-                    placeholder="e.g., Software Engineer, Student, Teacher"
-                    className="input"
-                  />
+                  <label className="block text-sm font-medium text-slate-300 mb-2"><Briefcase size={14} className="inline mr-1" /> Occupation</label>
+                  <input type="text" value={occupation} onChange={(e) => setOccupation(e.target.value)} placeholder="e.g., Student, Research Assistant" className="input" />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    <FileText size={14} className="inline mr-1" />
-                    Bio
-                  </label>
-                  <textarea
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="Tell potential roommates a bit about yourself..."
-                    rows={4}
-                    maxLength={500}
-                    className="input resize-none"
-                  />
-                  <p className="text-xs text-slate-500 mt-1">{bio.length}/500 characters</p>
+                  <label className="block text-sm font-medium text-slate-300 mb-2"><FileText size={14} className="inline mr-1" /> Bio</label>
+                  <textarea value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Tell us a bit about yourself..." rows={3} maxLength={500} className="input resize-none" />
+                  <p className="text-xs text-slate-500 mt-1">{bio.length}/500</p>
                 </div>
               </div>
             )}
 
-            {/* Step: Looking For */}
-            {currentStep?.id === 'looking-for' && (
+            {/* ============ STUDENT: SCHOOL SELECT ============ */}
+            {currentStep?.id === 'school-select' && (
               <div className="space-y-3">
-                {[
-                  { value: 'house', icon: <Home size={24} />, title: 'Find a Home', desc: 'Browse available rentals' },
-                  { value: 'roommate', icon: <Users size={24} />, title: 'Find Roommates', desc: 'Match with compatible people' },
-                  { value: 'both', icon: <Heart size={24} />, title: 'Both', desc: 'Find homes AND roommates' },
-                ].map((option) => (
-                  <button
-                    key={option.value}
-                    onClick={() => setLookingFor(option.value as LookingFor)}
-                    className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
-                      lookingFor === option.value
-                        ? 'border-purple-500 bg-purple-600/10'
-                        : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
-                    }`}
-                  >
-                    <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${
-                      lookingFor === option.value ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
-                    }`}>
-                      {option.icon}
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-semibold text-slate-100">{option.title}</p>
-                      <p className="text-sm text-slate-400">{option.desc}</p>
-                    </div>
-                    {lookingFor === option.value && (
-                      <CheckCircle className="text-purple-400" size={24} />
-                    )}
-                  </button>
-                ))}
+                <div className="text-center mb-6">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <GraduationCap className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">Choose your school to see nearby housing</p>
+                </div>
+                {schoolsLoading ? (
+                  <div className="text-center py-8">
+                    <motion.div className="w-8 h-8 border-2 border-purple-400/30 border-t-purple-400 rounded-full mx-auto"
+                      animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }} />
+                    <p className="text-slate-400 mt-3">Loading schools...</p>
+                  </div>
+                ) : (
+                  schools.map((school) => (
+                    <button key={school.id} onClick={() => setSelectedSchoolId(school.id)}
+                      className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
+                        selectedSchoolId === school.id ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                      }`}>
+                      <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-xl font-bold ${
+                        selectedSchoolId === school.id ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
+                      }`}>{school.name.slice(0, 3)}</div>
+                      <div className="flex-1">
+                        <p className="font-semibold text-slate-100">{school.name}</p>
+                        <p className="text-sm text-slate-400">{school.fullName}</p>
+                        <p className="text-xs text-slate-500">{school.city}, {school.state}</p>
+                      </div>
+                      {selectedSchoolId === school.id && <CheckCircle className="text-purple-400" size={24} />}
+                    </button>
+                  ))
+                )}
               </div>
             )}
 
-            {/* Step: Budget */}
-            {currentStep?.id === 'budget' && (
+            {/* ============ STUDENT: STUDENT DETAILS ============ */}
+            {currentStep?.id === 'student-details' && (
+              <div className="space-y-6">
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-3">I am a...</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(Object.entries(STUDENT_TYPE_LABELS) as [StudentType, string][]).map(([key, label]) => (
+                      <button key={key} onClick={() => setStudentType(key)}
+                        className={`p-3 rounded-xl border-2 transition-all text-sm font-medium ${
+                          studentType === key ? 'border-purple-500 bg-purple-600/10 text-purple-300' : 'border-dark-600 bg-dark-800/50 text-slate-400 hover:border-dark-500'
+                        }`}>{label}</button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Expected graduation year</label>
+                  <select value={graduationYear} onChange={(e) => setGraduationYear(parseInt(e.target.value))} className="input">
+                    {Array.from({ length: 8 }, (_, i) => new Date().getFullYear() + i).map(year => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">.edu email (optional, for verification)</label>
+                  <input type="email" value={eduEmail} onChange={(e) => setEduEmail(e.target.value)}
+                    placeholder={selectedSchool ? `you@${selectedSchool.name.toLowerCase()}.edu` : 'you@school.edu'}
+                    className="input" />
+                  <p className="text-xs text-slate-500 mt-1">Verified .edu email unlocks more daily swipes</p>
+                </div>
+              </div>
+            )}
+
+            {/* ============ STUDENT: TERM DATES ============ */}
+            {currentStep?.id === 'term-dates' && (
+              <div className="space-y-6">
+                <div className="text-center mb-4">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <Calendar className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">Select the terms you need housing for</p>
+                </div>
+                {selectedSchool && (
+                  <div className="space-y-4">
+                    {Object.entries(selectedSchool.academicTerms || {}).map(([year, terms]) => (
+                      <div key={year}>
+                        <h3 className="text-sm font-medium text-slate-300 mb-2">{year}-{parseInt(year) + 1}</h3>
+                        <div className="grid grid-cols-2 gap-2">
+                          {Object.entries(terms).map(([term, dates]) => {
+                            const isSelected = selectedTerms.some(t => t.term === term as AcademicTerm && t.year === parseInt(year));
+                            return (
+                              <button key={`${year}-${term}`} onClick={() => toggleTerm(term as AcademicTerm, parseInt(year))}
+                                className={`p-3 rounded-xl border-2 transition-all text-left ${
+                                  isSelected ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                                }`}>
+                                <p className={`text-sm font-medium ${isSelected ? 'text-purple-300' : 'text-slate-300'}`}>
+                                  {ACADEMIC_TERM_LABELS[term as AcademicTerm]} {year}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {new Date(dates.start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - {new Date(dates.end).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                </p>
+                                {isSelected && <CheckCircle size={14} className="text-purple-400 mt-1" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Preferred lease length</label>
+                  <div className="flex flex-wrap gap-2">
+                    {[3, 6, 9, 10, 12].map(months => (
+                      <button key={months} onClick={() => setLeaseDurationMonths(months)}
+                        className={`px-4 py-2 rounded-xl border-2 text-sm font-medium transition-all ${
+                          leaseDurationMonths === months ? 'border-purple-500 bg-purple-600/10 text-purple-300' : 'border-dark-600 bg-dark-800/50 text-slate-400 hover:border-dark-500'
+                        }`}>{months} mo</button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============ STUDENT: NEIGHBORHOOD ============ */}
+            {currentStep?.id === 'neighborhood' && (
+              <div className="space-y-6">
+                <div className="text-center mb-4">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <MapPin className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">Select neighborhoods near {selectedSchool?.name || 'campus'}</p>
+                </div>
+                {selectedSchool && (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedSchool.defaultNeighborhoods.map(hood => (
+                      <button key={hood} onClick={() => setSelectedNeighborhoods(toggleArrayItem(selectedNeighborhoods, hood))}
+                        className={`px-4 py-2 rounded-full border-2 text-sm font-medium transition-all ${
+                          selectedNeighborhoods.includes(hood) ? 'border-purple-500 bg-purple-600/10 text-purple-300' : 'border-dark-600 bg-dark-800/50 text-slate-400 hover:border-dark-500'
+                        }`}>
+                        {selectedNeighborhoods.includes(hood) && <CheckCircle size={12} className="inline mr-1" />}
+                        {hood}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Max distance from campus: {locationRadius} mi</label>
+                  <input type="range" min="1" max="20" step="1" value={locationRadius}
+                    onChange={(e) => setLocationRadius(parseInt(e.target.value))} className="w-full" />
+                  <div className="flex justify-between text-xs text-slate-500 mt-1">
+                    <span>1 mi</span><span>20 mi</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============ STUDENT: BUDGET & FUNDING ============ */}
+            {currentStep?.id === 'budget-funding' && (
               <div className="space-y-8">
                 <div className="text-center">
-                  <div className="flex items-center justify-center gap-2 mb-2">
-                    <DollarSign className="text-purple-400" size={24} />
-                  </div>
+                  <DollarSign className="mx-auto text-purple-400 mb-2" size={24} />
                   <p className="text-3xl font-bold text-slate-100" style={{ fontFamily: 'var(--font-bricolage)' }}>
                     ${budgetMin.toLocaleString()} - ${budgetMax.toLocaleString()}
                   </p>
                   <p className="text-slate-400">per month</p>
                 </div>
-
-                <div className="space-y-6">
+                <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-3">
-                      Minimum Budget
-                    </label>
-                    <input
-                      type="range"
-                      min="500"
-                      max="5000"
-                      step="100"
-                      value={budgetMin}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        setBudgetMin(val);
-                        if (val > budgetMax) setBudgetMax(val);
-                      }}
-                      className="w-full"
-                    />
-                    <div className="flex justify-between text-xs text-slate-500 mt-1">
-                      <span>$500</span>
-                      <span>$5,000</span>
-                    </div>
+                    <label className="block text-sm font-medium text-slate-300 mb-2">Min Budget</label>
+                    <input type="range" min="300" max="5000" step="50" value={budgetMin}
+                      onChange={(e) => { const v = parseInt(e.target.value); setBudgetMin(v); if (v > budgetMax) setBudgetMax(v); }}
+                      className="w-full" />
                   </div>
-
                   <div>
-                    <label className="block text-sm font-medium text-slate-300 mb-3">
-                      Maximum Budget
-                    </label>
-                    <input
-                      type="range"
-                      min="500"
-                      max="10000"
-                      step="100"
-                      value={budgetMax}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value);
-                        setBudgetMax(val);
-                        if (val < budgetMin) setBudgetMin(val);
-                      }}
-                      className="w-full"
-                    />
-                    <div className="flex justify-between text-xs text-slate-500 mt-1">
-                      <span>$500</span>
-                      <span>$10,000</span>
-                    </div>
+                    <label className="block text-sm font-medium text-slate-300 mb-2">Max Budget</label>
+                    <input type="range" min="300" max="8000" step="50" value={budgetMax}
+                      onChange={(e) => { const v = parseInt(e.target.value); setBudgetMax(v); if (v < budgetMin) setBudgetMin(v); }}
+                      className="w-full" />
                   </div>
                 </div>
-              </div>
-            )}
-
-            {/* Step: Location */}
-            {currentStep?.id === 'location' && (
-              <div>
-                <LocationMap
-                  value={searchLocation}
-                  onChange={(location) => setSearchLocation(location)}
-                  radius={locationRadius}
-                  onRadiusChange={(r) => setLocationRadius(r)}
-                  placeholder="Search for an address or city..."
-                />
-              </div>
-            )}
-
-            {/* Step: Move-in Date */}
-            {currentStep?.id === 'move-in' && (
-              <div className="space-y-6">
-                <div className="text-center mb-8">
-                  <Calendar className="mx-auto text-purple-400 mb-4" size={48} />
-                </div>
-
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Preferred move-in date
-                  </label>
-                  <input
-                    type="date"
-                    value={moveInDate}
-                    onChange={(e) => setMoveInDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
-                    className="input text-lg"
+                  <label className="block text-sm font-medium text-slate-300 mb-3">Who&apos;s paying? *</label>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.entries(FUNDING_SOURCE_LABELS) as [FundingSource, string][]).map(([key, label]) => (
+                      <button key={key} onClick={() => setFundingSources(toggleArrayItem(fundingSources, key))}
+                        className={`px-4 py-2 rounded-full border-2 text-sm font-medium transition-all ${
+                          fundingSources.includes(key) ? 'border-purple-500 bg-purple-600/10 text-purple-300' : 'border-dark-600 bg-dark-800/50 text-slate-400 hover:border-dark-500'
+                        }`}>
+                        {fundingSources.includes(key) && <CheckCircle size={12} className="inline mr-1" />}
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============ LANDLORD: CAMPUS SELECT ============ */}
+            {currentStep?.id === 'campus-select' && (
+              <div className="space-y-3">
+                <div className="text-center mb-6">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <SchoolIcon className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">Select the campuses your property is near</p>
+                </div>
+                {schools.map((school) => (
+                  <button key={school.id} onClick={() => setSelectedCampusIds(toggleArrayItem(selectedCampusIds, school.id))}
+                    className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
+                      selectedCampusIds.includes(school.id) ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                    }`}>
+                    <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-xl font-bold ${
+                      selectedCampusIds.includes(school.id) ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
+                    }`}>{school.name.slice(0, 3)}</div>
+                    <div className="flex-1">
+                      <p className="font-semibold text-slate-100">{school.name}</p>
+                      <p className="text-sm text-slate-400">{school.fullName}</p>
+                    </div>
+                    {selectedCampusIds.includes(school.id) && <CheckCircle className="text-purple-400" size={24} />}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* ============ LANDLORD: PROPERTY DETAILS ============ */}
+            {currentStep?.id === 'property-details' && (
+              <div className="space-y-6">
+                <div className="text-center mb-4">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <MapPin className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">Enter your rental property address</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-2">Property Address</label>
+                  <LocationSearch
+                    value={propertyAddress ? { address: propertyAddress, latitude: 0, longitude: 0 } : null}
+                    onChange={(location: LocationResult | null) => setPropertyAddress(location?.address || '')}
+                    placeholder="Search for your property address..."
                   />
                 </div>
-
-                <div className="flex flex-wrap gap-2 mt-4">
-                  {['ASAP', '1 month', '2 months', '3+ months'].map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => {
-                        const date = new Date();
-                        if (option === 'ASAP') date.setDate(date.getDate() + 7);
-                        else if (option === '1 month') date.setMonth(date.getMonth() + 1);
-                        else if (option === '2 months') date.setMonth(date.getMonth() + 2);
-                        else date.setMonth(date.getMonth() + 3);
-                        setMoveInDate(date.toISOString().split('T')[0]);
-                      }}
-                      className="tag hover:bg-dark-600 transition-colors"
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Step: Must-haves */}
-            {currentStep?.id === 'must-haves' && (
-              <div className="space-y-4">
-                <p className="text-slate-400 text-sm mb-4">
-                  Select features you can't live without. We'll filter out listings that don't match.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {MUST_HAVE_OPTIONS.map((option) => (
-                    <button
-                      key={option}
-                      onClick={() => toggleMustHave(option)}
-                      className={`tag transition-all ${
-                        mustHaves.includes(option)
-                          ? 'tag-purple'
-                          : 'hover:bg-dark-600'
-                      }`}
-                    >
-                      {mustHaves.includes(option) && <CheckCircle size={14} />}
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Step: Nice-to-haves */}
-            {currentStep?.id === 'nice-to-haves' && (
-              <div className="space-y-4">
-                <p className="text-slate-400 text-sm mb-4">
-                  <Sparkles size={14} className="inline text-purple-400" /> These help us rank listings but won't exclude them.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {MUST_HAVE_OPTIONS.filter(opt => !mustHaves.includes(opt)).map((option) => (
-                    <button
-                      key={option}
-                      onClick={() => toggleNiceToHave(option)}
-                      className={`tag transition-all ${
-                        niceToHaves.includes(option)
-                          ? 'tag-emerald'
-                          : 'hover:bg-dark-600'
-                      }`}
-                    >
-                      {niceToHaves.includes(option) && <CheckCircle size={14} />}
-                      {option}
-                    </button>
-                  ))}
-                </div>
-                {mustHaves.length > 0 && (
-                  <div className="mt-6 p-4 bg-purple-600/10 border border-purple-500/20 rounded-xl">
-                    <p className="text-sm font-medium text-purple-300 mb-2">Your must-haves:</p>
-                    <div className="flex flex-wrap gap-1">
-                      {mustHaves.map(item => (
-                        <span key={item} className="tag tag-purple text-xs">{item}</span>
-                      ))}
-                    </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-300 mb-2">Min lease (months)</label>
+                    <select value={minLeaseMonths} onChange={(e) => setMinLeaseMonths(parseInt(e.target.value))} className="input">
+                      {[1, 3, 6, 9, 12].map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
                   </div>
-                )}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-300 mb-2">Max lease (months)</label>
+                    <select value={maxLeaseMonths} onChange={(e) => setMaxLeaseMonths(parseInt(e.target.value))} className="input">
+                      {[6, 9, 12, 18, 24, 36].map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ============ LANDLORD: STUDENT PREFERENCES ============ */}
+            {currentStep?.id === 'student-prefs' && (
+              <div className="space-y-6">
+                <div className="text-center mb-4">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <Users className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">What types of students do you want to rent to?</p>
+                </div>
+                <div className="space-y-2">
+                  {(Object.entries(STUDENT_TYPE_LABELS) as [StudentType, string][]).map(([key, label]) => (
+                    <button key={key} onClick={() => setPreferredStudentTypes(toggleArrayItem(preferredStudentTypes, key))}
+                      className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${
+                        preferredStudentTypes.includes(key) ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                      }`}>
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                        preferredStudentTypes.includes(key) ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
+                      }`}><GraduationCap size={18} /></div>
+                      <span className={`font-medium ${preferredStudentTypes.includes(key) ? 'text-slate-100' : 'text-slate-400'}`}>{label}</span>
+                      {preferredStudentTypes.includes(key) && <CheckCircle className="text-purple-400 ml-auto" size={20} />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ============ LANDLORD: VERIFICATION REQUIREMENTS ============ */}
+            {currentStep?.id === 'verification-reqs' && (
+              <div className="space-y-6">
+                <div className="text-center mb-4">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <Shield className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">What documentation do you require from tenants?</p>
+                </div>
+                <div className="space-y-2">
+                  {(Object.entries(VERIFICATION_REQUIREMENT_LABELS) as [VerificationRequirement, string][]).map(([key, label]) => (
+                    <button key={key} onClick={() => setVerificationReqs(toggleArrayItem(verificationReqs, key))}
+                      className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${
+                        verificationReqs.includes(key) ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                      }`}>
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                        verificationReqs.includes(key) ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
+                      }`}><ShieldCheck size={18} /></div>
+                      <span className={`font-medium ${verificationReqs.includes(key) ? 'text-slate-100' : 'text-slate-400'}`}>{label}</span>
+                      {verificationReqs.includes(key) && <CheckCircle className="text-purple-400 ml-auto" size={20} />}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500 text-center">Skip if you don&apos;t have specific requirements</p>
+              </div>
+            )}
+
+            {/* ============ LANDLORD: PRIORITIES & DEALBREAKERS ============ */}
+            {currentStep?.id === 'priorities-dealbreakers' && (
+              <div className="space-y-8">
+                <div>
+                  <h3 className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
+                    <Clock size={16} className="text-purple-400" /> What matters most to you?
+                  </h3>
+                  <div className="space-y-2">
+                    {(Object.entries(LANDLORD_PRIORITY_LABELS) as [LandlordPriority, string][]).map(([key, label]) => (
+                      <button key={key} onClick={() => setLandlordPriorities(toggleArrayItem(landlordPriorities, key))}
+                        className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${
+                          landlordPriorities.includes(key) ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                        }`}>
+                        <span className={`font-medium ${landlordPriorities.includes(key) ? 'text-slate-100' : 'text-slate-400'}`}>{label}</span>
+                        {landlordPriorities.includes(key) && <CheckCircle className="text-purple-400 ml-auto" size={20} />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
+                    <Ban size={16} className="text-red-400" /> Dealbreakers
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.entries(LANDLORD_DEALBREAKER_LABELS) as [LandlordDealbreaker, string][]).map(([key, label]) => (
+                      <button key={key} onClick={() => setLandlordDealbreakers(toggleArrayItem(landlordDealbreakers, key))}
+                        className={`px-4 py-2 rounded-full border-2 text-sm font-medium transition-all ${
+                          landlordDealbreakers.includes(key) ? 'border-red-500/50 bg-red-600/10 text-red-300' : 'border-dark-600 bg-dark-800/50 text-slate-400 hover:border-dark-500'
+                        }`}>
+                        {landlordDealbreakers.includes(key) && <Ban size={12} className="inline mr-1" />}
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </motion.div>
@@ -722,65 +824,26 @@ export default function OnboardingPage() {
       </div>
 
       {/* Continue Button */}
-      <motion.div
-        className="mt-6 pt-4 border-t border-dark-700 relative z-10"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
-      >
-        <button
-          onClick={handleNext}
-          disabled={isSubmitting || !canProceed()}
-          className="btn btn-primary w-full py-4 disabled:opacity-70"
-        >
+      <motion.div className="mt-6 pt-4 border-t border-dark-700 relative z-10" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}>
+        <button onClick={handleNext} disabled={isSubmitting || !canProceed()} className="btn btn-primary w-full py-4 disabled:opacity-70">
           {isSubmitting ? (
             <span className="flex items-center gap-2">
-              <motion.span
-                className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full"
-                animate={{ rotate: 360 }}
-                transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-              />
+              <motion.span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full" animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }} />
               Saving...
             </span>
           ) : isLastStep ? (
-            selectedUserType === 'landlord' ? (
-              <>
-                Get Started
-                <Building2 size={18} />
-              </>
-            ) : (
-              <>
-                Start Swiping
-                <Sparkles size={18} />
-              </>
-            )
+            selectedUserType === 'landlord' ? (<>Start Finding Tenants <UserSearch size={18} /></>) : (<>Start Browsing <ArrowRight size={18} /></>)
           ) : (
-            <>
-              Continue
-              <ArrowRight size={18} />
-            </>
+            <>Continue <ArrowRight size={18} /></>
           )}
         </button>
-        {/* Only show skip for tenants after profile steps */}
-        {!isLastStep && selectedUserType === 'tenant' && step >= USER_TYPE_STEP.length + PROFILE_STEPS.length && (
-          <button
-            onClick={handleCompleteOnboarding}
-            disabled={isSubmitting}
-            className="w-full text-center text-slate-500 text-sm mt-3 hover:text-slate-300 disabled:opacity-50"
-          >
-            Skip for now
-          </button>
-        )}
       </motion.div>
 
-      {/* Verification Modal for phone */}
+      {/* Verification Modal */}
       <VerificationModal
         isOpen={showVerification}
         onClose={() => setShowVerification(false)}
-        onVerified={() => {
-          setPhoneVerified(true);
-          setShowVerification(false);
-        }}
+        onVerified={() => { setPhoneVerified(true); setShowVerification(false); }}
         phone={phone.replace(/\D/g, '')}
         defaultType="phone"
       />

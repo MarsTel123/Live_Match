@@ -2,11 +2,12 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { FileText, MessageCircle, User } from 'lucide-react';
+import { UserSearch, Building2, Heart, User } from 'lucide-react';
 
 const navItems = [
-  { href: '/contracts', icon: FileText, label: 'Contracts' },
-  { href: '/matches', icon: MessageCircle, label: 'Messages' },
+  { href: '/applicants', icon: UserSearch, label: 'Applicants' },
+  { href: '/properties', icon: Building2, label: 'Properties' },
+  { href: '/matches', icon: Heart, label: 'Matches' },
   { href: '/profile', icon: User, label: 'Profile' },
 ];
 
@@ -23,7 +24,7 @@ export default function LandlordNavigation() {
             <button
               key={item.href}
               onClick={() => router.push(item.href)}
-              className={`relative flex flex-col items-center gap-1 px-6 py-2 rounded-xl transition-colors ${
+              className={`relative flex flex-col items-center gap-1 px-4 py-2 rounded-xl transition-colors ${
                 isActive ? 'text-purple-400' : 'text-slate-500 hover:text-slate-300'
               }`}
             >

@@ -2,13 +2,11 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { Home, Users, Heart, MessageCircle, User } from 'lucide-react';
+import { Home, Heart, MessageCircle, User } from 'lucide-react';
 
 const navItems = [
-  { href: '/swipe/houses', icon: Home, label: 'Houses' },
-  { href: '/swipe/roommates', icon: Users, label: 'Roommates' },
-  { href: '/saved', icon: Heart, label: 'Saved' },
-  { href: '/matches', icon: MessageCircle, label: 'Matches' },
+  { href: '/browse', icon: Home, label: 'Browse' },
+  { href: '/matches', icon: Heart, label: 'Matches' },
   { href: '/profile', icon: User, label: 'Profile' },
 ];
 
@@ -25,7 +23,7 @@ export default function Navigation() {
             <button
               key={item.href}
               onClick={() => router.push(item.href)}
-              className={`relative flex flex-col items-center gap-1 px-4 py-2 rounded-xl transition-colors ${
+              className={`relative flex flex-col items-center gap-1 px-6 py-2 rounded-xl transition-colors ${
                 isActive ? 'text-purple-400' : 'text-slate-500 hover:text-slate-300'
               }`}
             >

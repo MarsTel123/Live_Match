@@ -42,15 +42,44 @@ export async function PATCH(request: NextRequest) {
     delete body.created_at
     
     // Map camelCase from client to snake_case for DB
-    const updates: Record<string, unknown> = { ...body }
+    const updates: Record<string, unknown> = {}
+
+    // Basic fields
+    if (body.name !== undefined) updates.name = body.name
+    if (body.age !== undefined) updates.age = body.age
+    if (body.bio !== undefined) updates.bio = body.bio
+    if (body.phone !== undefined) updates.phone = body.phone
+    if (body.occupation !== undefined) updates.occupation = body.occupation
+    if (body.photos !== undefined) updates.photos = body.photos
+
+    // User type
     if (body.userType !== undefined) {
       updates.user_type = body.userType === 'landlord' ? 'landlord' : 'tenant'
-      delete updates.userType
     }
-    if (body.propertyAddress !== undefined) {
-      updates.property_address = body.propertyAddress
-      delete updates.propertyAddress
-    }
+
+    // Student-specific fields
+    if (body.schoolId !== undefined) updates.school_id = body.schoolId
+    if (body.studentType !== undefined) updates.student_type = body.studentType
+    if (body.graduationYear !== undefined) updates.graduation_year = body.graduationYear
+    if (body.fundingSources !== undefined) updates.funding_sources = body.fundingSources
+    if (body.academicTermStart !== undefined) updates.academic_term_start = body.academicTermStart
+    if (body.academicTermEnd !== undefined) updates.academic_term_end = body.academicTermEnd
+    if (body.leaseDurationMonths !== undefined) updates.lease_duration_months = body.leaseDurationMonths
+    if (body.eduEmail !== undefined) updates.edu_email = body.eduEmail
+    if (body.budgetMin !== undefined) updates.budget_min = body.budgetMin
+    if (body.budgetMax !== undefined) updates.budget_max = body.budgetMax
+    if (body.locationRadius !== undefined) updates.location_radius = body.locationRadius
+    if (body.preferredNeighborhoods !== undefined) updates.preferred_neighborhoods = body.preferredNeighborhoods
+
+    // Landlord-specific fields
+    if (body.propertyAddress !== undefined) updates.property_address = body.propertyAddress
+    if (body.targetSchoolIds !== undefined) updates.target_school_ids = body.targetSchoolIds
+    if (body.preferredStudentTypes !== undefined) updates.preferred_student_types = body.preferredStudentTypes
+    if (body.verificationRequirements !== undefined) updates.verification_requirements = body.verificationRequirements
+    if (body.landlordPriorities !== undefined) updates.landlord_priorities = body.landlordPriorities
+    if (body.landlordDealbreakers !== undefined) updates.landlord_dealbreakers = body.landlordDealbreakers
+    if (body.minLeaseMonths !== undefined) updates.min_lease_months = body.minLeaseMonths
+    if (body.maxLeaseMonths !== undefined) updates.max_lease_months = body.maxLeaseMonths
     
     const user = await updateUser(session.user.id, updates)
     
@@ -74,32 +103,48 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
     
-    // Parse optional profile data from request body (camelCase from client -> snake_case for DB)
-    let profileData: {
-      age?: number
-      bio?: string
-      occupation?: string
-      phone?: string
-      user_type?: 'landlord' | 'tenant'
-      property_address?: string
-    } = {}
+    let profileData: Record<string, unknown> = {}
     try {
       const body = await request.json()
-      profileData = {
-        age: body.age,
-        bio: body.bio,
-        occupation: body.occupation,
-        phone: body.phone,
-        // Persist landlord/tenant choice so backend and other devices see it
-        user_type: body.userType === 'landlord' ? 'landlord' : body.userType === 'tenant' ? 'tenant' : undefined,
-        property_address: body.propertyAddress ?? undefined,
+      
+      // Map camelCase from client to snake_case for DB
+      if (body.age !== undefined) profileData.age = body.age
+      if (body.bio !== undefined) profileData.bio = body.bio
+      if (body.occupation !== undefined) profileData.occupation = body.occupation
+      if (body.phone !== undefined) profileData.phone = body.phone
+      if (body.userType !== undefined) {
+        profileData.user_type = body.userType === 'landlord' ? 'landlord' : 'tenant'
       }
+
+      // Student-specific fields
+      if (body.schoolId !== undefined) profileData.school_id = body.schoolId
+      if (body.studentType !== undefined) profileData.student_type = body.studentType
+      if (body.graduationYear !== undefined) profileData.graduation_year = body.graduationYear
+      if (body.fundingSources !== undefined) profileData.funding_sources = body.fundingSources
+      if (body.academicTermStart !== undefined) profileData.academic_term_start = body.academicTermStart
+      if (body.academicTermEnd !== undefined) profileData.academic_term_end = body.academicTermEnd
+      if (body.leaseDurationMonths !== undefined) profileData.lease_duration_months = body.leaseDurationMonths
+      if (body.eduEmail !== undefined) profileData.edu_email = body.eduEmail
+      if (body.budgetMin !== undefined) profileData.budget_min = body.budgetMin
+      if (body.budgetMax !== undefined) profileData.budget_max = body.budgetMax
+      if (body.locationRadius !== undefined) profileData.location_radius = body.locationRadius
+      if (body.preferredNeighborhoods !== undefined) profileData.preferred_neighborhoods = body.preferredNeighborhoods
+
+      // Landlord-specific fields
+      if (body.propertyAddress !== undefined) profileData.property_address = body.propertyAddress
+      if (body.targetSchoolIds !== undefined) profileData.target_school_ids = body.targetSchoolIds
+      if (body.preferredStudentTypes !== undefined) profileData.preferred_student_types = body.preferredStudentTypes
+      if (body.verificationRequirements !== undefined) profileData.verification_requirements = body.verificationRequirements
+      if (body.landlordPriorities !== undefined) profileData.landlord_priorities = body.landlordPriorities
+      if (body.landlordDealbreakers !== undefined) profileData.landlord_dealbreakers = body.landlordDealbreakers
+      if (body.minLeaseMonths !== undefined) profileData.min_lease_months = body.minLeaseMonths
+      if (body.maxLeaseMonths !== undefined) profileData.max_lease_months = body.maxLeaseMonths
     } catch {
       // No body or invalid JSON - that's okay, just complete onboarding
     }
     
     // Update user profile if data provided
-    if (Object.keys(profileData).some(k => profileData[k as keyof typeof profileData] !== undefined)) {
+    if (Object.keys(profileData).length > 0) {
       const updateResult = await updateUser(session.user.id, profileData)
       if (!updateResult) {
         console.error('updateUser failed for user', session.user.id, '– profile data may not have been saved')

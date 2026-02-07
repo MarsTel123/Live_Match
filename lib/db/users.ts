@@ -30,6 +30,27 @@ export interface DbUser {
   noise_level: string | null
   occupation: string | null
   onboarding_complete: boolean
+  email_verified: boolean
+  phone_verified: boolean
+  // Student-specific
+  school_id: string | null
+  student_type: string | null
+  graduation_year: number | null
+  funding_sources: string[]
+  academic_term_start: string | null
+  academic_term_end: string | null
+  lease_duration_months: number | null
+  edu_email: string | null
+  edu_email_verified: boolean
+  student_id_verified: boolean
+  // Landlord-specific
+  target_school_ids: string[]
+  preferred_student_types: string[]
+  verification_requirements: string[]
+  landlord_priorities: string[]
+  landlord_dealbreakers: string[]
+  min_lease_months: number | null
+  max_lease_months: number | null
   created_at: string
   updated_at: string
 }

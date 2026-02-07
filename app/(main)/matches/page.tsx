@@ -1,269 +1,228 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '../../store';
 import Header from '../../components/Header';
 import EmptyState from '../../components/EmptyState';
-import ReportModal from '../../components/ReportModal';
-import { 
-  MessageCircle, Users, MoreVertical, 
-  Flag, Ban, Heart
+import {
+  MATCH_STAGE_LABELS,
+  MATCH_STAGE_ORDER,
+  STUDENT_TYPE_LABELS,
+} from '../../types';
+import type { InterestMatchWithDetails, MatchStage, StudentType } from '../../types';
+import {
+  MessageCircle, Heart, GraduationCap, Building2,
+  Phone, Eye, FileText, CheckCircle2, ChevronRight,
+  Calendar, Users,
 } from 'lucide-react';
-import type { Roommate } from '../../types';
+
+const STAGE_ICONS: Record<MatchStage, React.ReactNode> = {
+  interest_expressed: <Heart size={14} />,
+  landlord_approved: <CheckCircle2 size={14} />,
+  call_scheduled: <Phone size={14} />,
+  tour_completed: <Eye size={14} />,
+  application_submitted: <FileText size={14} />,
+  documents_signed: <CheckCircle2 size={14} />,
+  declined: <CheckCircle2 size={14} />,
+};
 
 export default function MatchesPage() {
   const router = useRouter();
-  const { 
-    matches, 
-    roommates, 
-    messages, 
-    currentUser, 
-    blockUser 
-  } = useAppStore();
-  
-  const [menuOpen, setMenuOpen] = useState<string | null>(null);
-  const [reportModal, setReportModal] = useState<{
-    isOpen: boolean;
-    roommate: Roommate | null;
-  }>({ isOpen: false, roommate: null });
+  const { currentUser, userType, setInterestMatches } = useAppStore();
 
-  // Get matched roommates with match info
-  const matchedRoommates = matches.map(match => {
-    const roommateId = match.usersIds.find(id => id !== currentUser?.id);
-    const roommate = roommates.find(r => r.id === roommateId);
-    const lastMessage = messages
-      .filter(m => m.matchId === match.id)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
-    const unreadCount = messages.filter(
-      m => m.matchId === match.id && !m.read && m.senderId !== currentUser?.id
-    ).length;
-    
-    return roommate ? {
-      ...roommate,
-      matchId: match.id,
-      matchedAt: match.createdAt,
-      lastMessage,
-      unreadCount,
-    } : null;
-  }).filter(Boolean) as (Roommate & { 
-    matchId: string; 
-    matchedAt: string; 
-    lastMessage?: typeof messages[0];
-    unreadCount: number;
-  })[];
+  const [matches, setMatches] = useState<InterestMatchWithDetails[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const formatTime = (dateStr: string) => {
-    const date = new Date(dateStr);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
+  useEffect(() => {
+    async function loadMatches() {
+      setIsLoading(true);
+      try {
+        // Use the appropriate endpoint based on user type
+        const endpoint = userType === 'landlord' ? '/api/applicants' : '/api/interest';
+        const res = await fetch(endpoint);
+        const data = await res.json();
+        const items = data.applicants || data.interests || [];
+        // Only show non-declined and beyond interest_expressed (active matches)
+        const activeMatches = items.filter((m: InterestMatchWithDetails) =>
+          m.stage !== 'declined' && m.stage !== 'interest_expressed'
+        );
+        setMatches(activeMatches);
+        setInterestMatches(activeMatches);
+      } catch (err) {
+        console.error('Failed to load matches:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadMatches();
+  }, [userType, setInterestMatches]);
 
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays < 7) return `${diffDays}d ago`;
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const handleAdvanceStage = async (matchId: string, newStage: MatchStage, metadata?: Record<string, unknown>) => {
+    try {
+      const res = await fetch('/api/matches/advance', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ interestMatchId: matchId, newStage, metadata }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMatches(prev => prev.map(m =>
+          m.id === matchId ? { ...m, ...data.interestMatch } : m
+        ));
+      }
+    } catch (err) {
+      console.error('Failed to advance stage:', err);
+    }
   };
 
-  const handleReport = (roommate: Roommate) => {
-    setMenuOpen(null);
-    setReportModal({ isOpen: true, roommate });
+  const getStageIndex = (stage: MatchStage): number => {
+    return MATCH_STAGE_ORDER.indexOf(stage);
   };
 
-  const handleBlock = (roommateId: string) => {
-    setMenuOpen(null);
-    blockUser(roommateId);
+  const getNextStage = (currentStage: MatchStage): MatchStage | null => {
+    const idx = getStageIndex(currentStage);
+    if (idx < 0 || idx >= MATCH_STAGE_ORDER.length - 1) return null;
+    return MATCH_STAGE_ORDER[idx + 1];
   };
+
+  const getNextStageLabel = (currentStage: MatchStage): string => {
+    const next = getNextStage(currentStage);
+    if (!next) return '';
+    const labels: Record<string, string> = {
+      call_scheduled: 'Schedule a Call',
+      tour_completed: 'Schedule Tour',
+      application_submitted: 'Submit Application',
+      documents_signed: 'Sign Lease',
+    };
+    return labels[next] || MATCH_STAGE_LABELS[next];
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header title="Matches" showNotifications />
+        <main className="flex-1 flex items-center justify-center">
+          <motion.div className="w-10 h-10 border-2 border-purple-400/30 border-t-purple-400 rounded-full"
+            animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }} />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
       <Header title="Matches" showNotifications />
 
       <main className="flex-1 px-4 py-6">
-        {matchedRoommates.length > 0 ? (
-          <div className="space-y-2">
-            {/* New Matches Section */}
-            {matchedRoommates.filter(r => !r.lastMessage).length > 0 && (
-              <div className="mb-6">
-                <h2 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-                  <Heart size={14} className="text-purple-400" />
-                  New Matches
-                </h2>
-                <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
-                  {matchedRoommates
-                    .filter(r => !r.lastMessage)
-                    .map((roommate) => (
-                      <button
-                        key={roommate.id}
-                        onClick={() => router.push(`/chat/${roommate.matchId}`)}
-                        className="flex-shrink-0"
-                      >
-                        <motion.div
-                          className="flex flex-col items-center gap-2"
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                        >
-                          <div className="w-16 h-16 rounded-full ring-2 ring-purple-500 ring-offset-2 ring-offset-dark-900 overflow-hidden">
-                            <img
-                              src={roommate.photos[0] || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200'}
-                              alt={roommate.name}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <span className="text-xs font-medium text-slate-200 truncate max-w-[64px]">
-                            {roommate.name}
-                          </span>
-                        </motion.div>
-                      </button>
-                    ))}
-                </div>
-              </div>
-            )}
+        {matches.length > 0 ? (
+          <div className="space-y-4">
+            {matches.map((match) => {
+              const otherUser = userType === 'landlord' ? match.student : match.landlord;
+              const otherUserRecord = otherUser as unknown as Record<string, unknown> | undefined;
+              const house = match.house as unknown as Record<string, unknown> | undefined;
+              const stageIdx = getStageIndex(match.stage);
+              const nextStage = getNextStage(match.stage);
 
-            {/* Messages Section */}
-            {matchedRoommates.filter(r => r.lastMessage).length > 0 && (
-              <div>
-                <h2 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-                  <MessageCircle size={14} />
-                  Messages
-                </h2>
-                <div className="space-y-1">
-                  {matchedRoommates
-                    .filter(r => r.lastMessage)
-                    .sort((a, b) => 
-                      new Date(b.lastMessage!.createdAt).getTime() - 
-                      new Date(a.lastMessage!.createdAt).getTime()
-                    )
-                    .map((roommate) => (
-                      <motion.div
-                        key={roommate.id}
-                        className="relative"
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                      >
-                        <button
-                          onClick={() => router.push(`/chat/${roommate.matchId}`)}
-                          className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-dark-800 transition-colors text-left"
-                        >
-                          <div className="relative">
-                            <img
-                              src={roommate.photos[0] || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200'}
-                              alt={roommate.name}
-                              className="w-14 h-14 rounded-full object-cover"
-                            />
-                            {roommate.unreadCount > 0 && (
-                              <span className="absolute -top-1 -right-1 w-5 h-5 bg-purple-500 text-white text-xs rounded-full flex items-center justify-center font-medium">
-                                {roommate.unreadCount}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                              <p className={`font-semibold text-slate-100 ${roommate.unreadCount > 0 ? '' : ''}`}>
-                                {roommate.name}
-                              </p>
-                              <span className="text-xs text-slate-500">
-                                {formatTime(roommate.lastMessage!.createdAt)}
-                              </span>
-                            </div>
-                            <p className={`text-sm truncate ${
-                              roommate.unreadCount > 0 
-                                ? 'text-slate-200 font-medium' 
-                                : 'text-slate-400'
-                            }`}>
-                              {roommate.lastMessage!.senderId === currentUser?.id ? 'You: ' : ''}
-                              {roommate.lastMessage!.content}
-                            </p>
-                          </div>
-                        </button>
-
-                        {/* More Options Menu */}
-                        <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                          <button
-                            onClick={(e) => {
-                              e.preventDefault();
-                              setMenuOpen(menuOpen === roommate.id ? null : roommate.id);
-                            }}
-                            className="p-2 hover:bg-dark-700 rounded-lg transition-colors"
-                          >
-                            <MoreVertical size={18} className="text-slate-500" />
-                          </button>
-
-                          <AnimatePresence>
-                            {menuOpen === roommate.id && (
-                              <motion.div
-                                initial={{ opacity: 0, scale: 0.95, y: -10 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.95, y: -10 }}
-                                className="absolute right-0 top-full mt-1 bg-dark-700 rounded-xl shadow-lg border border-dark-600 overflow-hidden z-10 w-40"
-                              >
-                                <button
-                                  onClick={() => handleReport(roommate)}
-                                  className="w-full flex items-center gap-2 px-4 py-3 text-sm text-slate-300 hover:bg-dark-600 transition-colors"
-                                >
-                                  <Flag size={16} />
-                                  Report
-                                </button>
-                                <button
-                                  onClick={() => handleBlock(roommate.id)}
-                                  className="w-full flex items-center gap-2 px-4 py-3 text-sm text-rose hover:bg-rose/10 transition-colors"
-                                >
-                                  <Ban size={16} />
-                                  Block
-                                </button>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
+              return (
+                <motion.div key={match.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                  className="card overflow-hidden">
+                  {/* Stage Progress Bar */}
+                  <div className="px-4 pt-4 pb-2">
+                    <div className="flex items-center gap-1 mb-2">
+                      {MATCH_STAGE_ORDER.map((stage, idx) => (
+                        <div key={stage} className="flex-1 flex items-center">
+                          <div className={`h-1.5 w-full rounded-full transition-all ${
+                            idx <= stageIdx ? 'bg-purple-500' : 'bg-dark-700'
+                          }`} />
                         </div>
-                      </motion.div>
-                    ))}
-                </div>
-              </div>
-            )}
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${
+                        match.stage === 'landlord_approved' ? 'bg-emerald-600/20 text-emerald-300' :
+                        match.stage === 'documents_signed' ? 'bg-purple-600/20 text-purple-300' :
+                        'bg-amber-600/20 text-amber-300'
+                      }`}>
+                        {STAGE_ICONS[match.stage]} {MATCH_STAGE_LABELS[match.stage]}
+                      </span>
+                      {match.lastMessageAt && (
+                        <span className="text-xs text-slate-500">
+                          Last message {new Date(match.lastMessageAt).toLocaleDateString()}
+                        </span>
+                      )}
+                    </div>
+                  </div>
 
-            {/* All new matches, no messages yet */}
-            {matchedRoommates.every(r => !r.lastMessage) && (
-              <div className="text-center py-8">
-                <p className="text-slate-400">
-                  Start a conversation with your matches!
-                </p>
-              </div>
-            )}
+                  {/* Match Info */}
+                  <div className="px-4 py-3 flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center shrink-0">
+                      {userType === 'landlord' ? (
+                        <GraduationCap size={20} className="text-purple-400" />
+                      ) : (
+                        <Building2 size={20} className="text-purple-400" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-semibold text-slate-100 truncate">
+                        {String(otherUserRecord?.name || 'User')}
+                      </h3>
+                      {house && (
+                        <p className="text-xs text-slate-400 truncate">
+                          {String(house.formatted_address || house.formattedAddress || '')}
+                          {house.rent ? ` - $${Number(house.rent).toLocaleString()}/mo` : ''}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="px-4 pb-4 flex gap-2">
+                    {/* Chat button (only if approved or later) */}
+                    {stageIdx >= 1 && (
+                      <button onClick={() => router.push(`/chat/${match.id}`)}
+                        className="btn btn-secondary flex-1 flex items-center justify-center gap-2 text-sm py-2">
+                        <MessageCircle size={16} /> Message
+                      </button>
+                    )}
+
+                    {/* Next stage action */}
+                    {nextStage && nextStage !== 'documents_signed' && (
+                      <button onClick={() => handleAdvanceStage(match.id, nextStage)}
+                        className="btn btn-primary flex-1 flex items-center justify-center gap-2 text-sm py-2">
+                        {getNextStageLabel(match.stage)} <ChevronRight size={16} />
+                      </button>
+                    )}
+
+                    {/* Link to contract creation for final stage */}
+                    {nextStage === 'documents_signed' && (
+                      <button onClick={() => router.push('/contracts/create')}
+                        className="btn btn-primary flex-1 flex items-center justify-center gap-2 text-sm py-2">
+                        Create Lease <FileText size={16} />
+                      </button>
+                    )}
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
         ) : (
           <EmptyState
             icon={<Users size={40} />}
-            title="No matches yet"
-            description="When you and another person both swipe right, you'll match and can start chatting here."
+            title="No active matches"
+            description={
+              userType === 'landlord'
+                ? "When you approve a student's interest, they'll appear here with a structured workflow."
+                : "When a landlord approves your interest, you'll see the match here with next steps."
+            }
             action={{
-              label: 'Find Roommates',
-              href: '/swipe/roommates',
+              label: userType === 'landlord' ? 'View Applicants' : 'Browse Homes',
+              href: userType === 'landlord' ? '/applicants' : '/browse',
             }}
           />
         )}
       </main>
-
-      {/* Report Modal */}
-      <ReportModal
-        isOpen={reportModal.isOpen}
-        onClose={() => setReportModal({ isOpen: false, roommate: null })}
-        reportedId={reportModal.roommate?.id || ''}
-        reportedType="user"
-        reportedName={reportModal.roommate?.name || ''}
-        onSubmit={(reason, details) => {
-          console.log('Report submitted:', { reason, details });
-          // In real app, send to backend
-        }}
-        onBlock={() => {
-          if (reportModal.roommate) {
-            blockUser(reportModal.roommate.id);
-          }
-        }}
-      />
     </div>
   );
 }
