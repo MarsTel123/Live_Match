@@ -21,11 +21,13 @@ export default function MainLayout({
     if (session?.user?.onboardingComplete) {
       completeOnboarding();
     }
-    // Sync userType from session (DB is the source of truth)
-    if (session?.user?.userType) {
+    // Only sync userType from session if Zustand doesn't already have one.
+    // This prevents overwriting a freshly-set value (e.g. from onboarding)
+    // with a stale session value that hasn't refreshed yet.
+    if (session?.user?.userType && !userType) {
       setUserType(session.user.userType);
     }
-  }, [session, completeOnboarding, setUserType]);
+  }, [session, completeOnboarding, setUserType, userType]);
 
   // Handle redirects based on session (not Zustand)
   useEffect(() => {
@@ -54,13 +56,10 @@ export default function MainLayout({
     );
   }
 
-  // Prefer session userType (DB source of truth) over Zustand for navbar
-  const effectiveUserType = session?.user?.userType || userType;
-
   return (
     <div className="min-h-screen pb-20 bg-gradient-dark pattern-grid">
       {children}
-      {effectiveUserType === 'landlord' ? <LandlordNavigation /> : <Navigation />}
+      {userType === 'landlord' ? <LandlordNavigation /> : <Navigation />}
     </div>
   );
 }

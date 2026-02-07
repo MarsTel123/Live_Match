@@ -38,7 +38,7 @@ export default function ProfilePage() {
   } = useAppStore();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  const isLandlord = userType === "landlord" || currentUser?.userType === "landlord";
+  const isLandlord = userType === "landlord" || session?.user?.userType === "landlord" || currentUser?.userType === "landlord";
 
   // Get user data from session (preferred) or fall back to Zustand store
   const userName = session?.user?.name || currentUser?.name || "User";
