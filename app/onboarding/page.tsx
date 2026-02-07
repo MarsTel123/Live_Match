@@ -27,7 +27,7 @@ import {
   ArrowRight, ArrowLeft, CheckCircle, GraduationCap,
   User, Phone, DollarSign, MapPin, Calendar,
   Building2, UserSearch, ShieldCheck, Briefcase, FileText,
-  School as SchoolIcon, Users, Shield, Ban, Clock,
+  School as SchoolIcon, Users, Shield, Ban, Clock, Search, Plus, X,
 } from 'lucide-react';
 import { VerificationModal, LocationSearch } from '../components';
 import type { LocationResult } from '../components/LocationSearch';
@@ -96,6 +96,8 @@ export default function OnboardingPage() {
 
   // Student-specific state
   const [selectedSchoolId, setSelectedSchoolId] = useState('');
+  const [schoolSearch, setSchoolSearch] = useState('');
+  const [customSchoolName, setCustomSchoolName] = useState('');
   const [studentType, setStudentType] = useState<StudentType>('undergraduate');
   const [graduationYear, setGraduationYear] = useState(new Date().getFullYear() + 2);
   const [eduEmail, setEduEmail] = useState('');
@@ -252,7 +254,7 @@ export default function OnboardingPage() {
       case 'user-type': return selectedUserType !== null;
       case 'profile-phone': return phone.replace(/\D/g, '').length === 10;
       case 'profile-info': return age !== '' && parseInt(age) >= 18 && parseInt(age) <= 120;
-      case 'school-select': return selectedSchoolId !== '';
+      case 'school-select': return selectedSchoolId !== '' && (selectedSchoolId !== 'custom' || customSchoolName.trim().length >= 2);
       case 'student-details': return studentType !== null && graduationYear >= new Date().getFullYear();
       case 'term-dates': return selectedTerms.length > 0;
       case 'neighborhood': return true; // neighborhoods are optional
@@ -286,7 +288,11 @@ export default function OnboardingPage() {
 
       if (selectedUserType === 'tenant') {
         const termRange = getTermDateRange();
-        profileData.schoolId = selectedSchoolId;
+        if (selectedSchoolId === 'custom') {
+          profileData.customSchoolName = customSchoolName;
+        } else {
+          profileData.schoolId = selectedSchoolId;
+        }
         profileData.studentType = studentType;
         profileData.graduationYear = graduationYear;
         profileData.eduEmail = eduEmail || undefined;
@@ -476,40 +482,143 @@ export default function OnboardingPage() {
             )}
 
             {/* ============ STUDENT: SCHOOL SELECT ============ */}
-            {currentStep?.id === 'school-select' && (
-              <div className="space-y-3">
-                <div className="text-center mb-6">
-                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
-                    <GraduationCap className="text-purple-400" size={32} />
+            {currentStep?.id === 'school-select' && (() => {
+              const query = schoolSearch.trim().toLowerCase();
+              const filteredSchools = query
+                ? schools.filter(s =>
+                    s.name.toLowerCase().includes(query) ||
+                    s.fullName.toLowerCase().includes(query) ||
+                    s.city.toLowerCase().includes(query)
+                  )
+                : schools;
+              const hasExactMatch = schools.some(
+                s => s.name.toLowerCase() === query || s.fullName.toLowerCase() === query
+              );
+              const showCustomOption = query.length >= 2 && !hasExactMatch && filteredSchools.length === 0;
+
+              return (
+                <div className="space-y-3">
+                  <div className="text-center mb-6">
+                    <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                      <GraduationCap className="text-purple-400" size={32} />
+                    </div>
+                    <p className="text-slate-400">Search for your school</p>
                   </div>
-                  <p className="text-slate-400">Choose your school to see nearby housing</p>
+
+                  {/* Search Bar */}
+                  <div className="relative mb-2">
+                    <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <input
+                      type="text"
+                      value={schoolSearch}
+                      onChange={(e) => {
+                        setSchoolSearch(e.target.value);
+                        // Clear custom school if they start searching again
+                        if (customSchoolName) {
+                          setCustomSchoolName('');
+                          setSelectedSchoolId('');
+                        }
+                      }}
+                      placeholder="Search by school name or city..."
+                      className="input pl-11 pr-10"
+                      autoFocus
+                    />
+                    {schoolSearch && (
+                      <button
+                        onClick={() => {
+                          setSchoolSearch('');
+                          setCustomSchoolName('');
+                          setSelectedSchoolId('');
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full hover:bg-dark-600 flex items-center justify-center transition-colors"
+                      >
+                        <X size={14} className="text-slate-400" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Selected custom school indicator */}
+                  {customSchoolName && selectedSchoolId === 'custom' && (
+                    <div className="flex items-center gap-3 p-3 rounded-xl bg-purple-600/10 border border-purple-500/30">
+                      <CheckCircle size={18} className="text-purple-400 shrink-0" />
+                      <p className="text-sm text-purple-300">
+                        Using custom school: <span className="font-semibold text-slate-100">{customSchoolName}</span>
+                      </p>
+                    </div>
+                  )}
+
+                  {schoolsLoading ? (
+                    <div className="text-center py-8">
+                      <motion.div className="w-8 h-8 border-2 border-purple-400/30 border-t-purple-400 rounded-full mx-auto"
+                        animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }} />
+                      <p className="text-slate-400 mt-3">Loading schools...</p>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Filtered school list */}
+                      {filteredSchools.map((school) => (
+                        <button key={school.id} onClick={() => {
+                          setSelectedSchoolId(school.id);
+                          setCustomSchoolName('');
+                          setSchoolSearch(school.name);
+                        }}
+                          className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
+                            selectedSchoolId === school.id ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                          }`}>
+                          <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-xl font-bold ${
+                            selectedSchoolId === school.id ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
+                          }`}>{school.name.slice(0, 3)}</div>
+                          <div className="flex-1">
+                            <p className="font-semibold text-slate-100">{school.name}</p>
+                            <p className="text-sm text-slate-400">{school.fullName}</p>
+                            <p className="text-xs text-slate-500">{school.city}, {school.state}</p>
+                          </div>
+                          {selectedSchoolId === school.id && <CheckCircle className="text-purple-400" size={24} />}
+                        </button>
+                      ))}
+
+                      {/* Custom school option when no match */}
+                      {showCustomOption && (
+                        <button
+                          onClick={() => {
+                            setSelectedSchoolId('custom');
+                            setCustomSchoolName(schoolSearch.trim());
+                          }}
+                          className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
+                            selectedSchoolId === 'custom' ? 'border-purple-500 bg-purple-600/10' : 'border-dashed border-dark-500 bg-dark-800/30 hover:border-purple-500/50'
+                          }`}
+                        >
+                          <div className={`w-14 h-14 rounded-xl flex items-center justify-center ${
+                            selectedSchoolId === 'custom' ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
+                          }`}>
+                            <Plus size={24} />
+                          </div>
+                          <div className="flex-1">
+                            <p className="font-semibold text-slate-100">Use &ldquo;{schoolSearch.trim()}&rdquo;</p>
+                            <p className="text-sm text-slate-400">Add this as your school</p>
+                          </div>
+                          {selectedSchoolId === 'custom' && <CheckCircle className="text-purple-400" size={24} />}
+                        </button>
+                      )}
+
+                      {/* Empty state */}
+                      {query && filteredSchools.length === 0 && !showCustomOption && (
+                        <div className="text-center py-6">
+                          <p className="text-slate-500 text-sm">Keep typing to search or add a new school</p>
+                        </div>
+                      )}
+
+                      {/* Hint when no search */}
+                      {!query && filteredSchools.length > 0 && (
+                        <p className="text-xs text-slate-500 text-center mt-2">
+                          Don&apos;t see your school? Type its name above to add it
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
-                {schoolsLoading ? (
-                  <div className="text-center py-8">
-                    <motion.div className="w-8 h-8 border-2 border-purple-400/30 border-t-purple-400 rounded-full mx-auto"
-                      animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }} />
-                    <p className="text-slate-400 mt-3">Loading schools...</p>
-                  </div>
-                ) : (
-                  schools.map((school) => (
-                    <button key={school.id} onClick={() => setSelectedSchoolId(school.id)}
-                      className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
-                        selectedSchoolId === school.id ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
-                      }`}>
-                      <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-xl font-bold ${
-                        selectedSchoolId === school.id ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
-                      }`}>{school.name.slice(0, 3)}</div>
-                      <div className="flex-1">
-                        <p className="font-semibold text-slate-100">{school.name}</p>
-                        <p className="text-sm text-slate-400">{school.fullName}</p>
-                        <p className="text-xs text-slate-500">{school.city}, {school.state}</p>
-                      </div>
-                      {selectedSchoolId === school.id && <CheckCircle className="text-purple-400" size={24} />}
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
+              );
+            })()}
 
             {/* ============ STUDENT: STUDENT DETAILS ============ */}
             {currentStep?.id === 'student-details' && (
