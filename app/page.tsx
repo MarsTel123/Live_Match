@@ -78,8 +78,8 @@ export default function LandingPage() {
   ];
 
   const benefits = [
-    { icon: <MapPin size={16} />, text: "UCLA & USC" },
-    { icon: <Shield size={16} />, text: ".edu verified" },
+    { icon: <MapPin size={16} />, text: "College-Centered" },
+    { icon: <Shield size={16} />, text: "Verfied Listings" },
     { icon: <Calendar size={16} />, text: "Term-aligned" },
   ];
 
@@ -252,7 +252,7 @@ export default function LandingPage() {
           >
             <span className="text-slate-100">Off-Campus Housing </span>
             <br />
-            <span className="text-gradient">Built for College</span>
+            <span className="text-gradient">Built for College Students</span>
           </h1>
           <p className="text-lg sm:text-xl text-slate-400 max-w-xl mx-auto leading-relaxed">
             Find housing and tenants that fits your schedule, budget, and life.
