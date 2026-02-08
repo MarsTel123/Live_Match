@@ -40,6 +40,9 @@ export interface DbHouse {
   lister_email: string | null
   lister_phone: string | null
   is_active: boolean
+  ownership_deed_url: string | null
+  ownership_title_record_url: string | null
+  ownership_tax_records_url: string | null
   created_at: string
   updated_at: string
 }

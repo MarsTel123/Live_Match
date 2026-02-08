@@ -139,6 +139,29 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
 
+    // Require ownership documentation for new listings
+    const deedUrl = body.ownership_deed_url
+    const titleRecordUrl = body.ownership_title_record_url
+    const taxRecordsUrl = body.ownership_tax_records_url
+    if (typeof deedUrl !== 'string' || !deedUrl.trim()) {
+      return NextResponse.json(
+        { error: 'Deed document is required to list a property.' },
+        { status: 400 }
+      )
+    }
+    if (typeof titleRecordUrl !== 'string' || !titleRecordUrl.trim()) {
+      return NextResponse.json(
+        { error: 'Title record document is required to list a property.' },
+        { status: 400 }
+      )
+    }
+    if (typeof taxRecordsUrl !== 'string' || !taxRecordsUrl.trim()) {
+      return NextResponse.json(
+        { error: 'Tax records document is required to list a property.' },
+        { status: 400 }
+      )
+    }
+
     // Get the user to pull their landlord preferences
     const user = await getUserById(session.user.id)
 

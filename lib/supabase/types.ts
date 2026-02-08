@@ -285,6 +285,9 @@ export interface Database {
           verification_required: VerificationRequirement[]
           landlord_dealbreakers: LandlordDealbreaker[]
           max_occupants: number | null
+          ownership_deed_url: string | null
+          ownership_title_record_url: string | null
+          ownership_tax_records_url: string | null
           created_at: string
           updated_at: string
         }
@@ -325,6 +328,9 @@ export interface Database {
           lister_email?: string | null
           lister_phone?: string | null
           is_active?: boolean
+          ownership_deed_url?: string | null
+          ownership_title_record_url?: string | null
+          ownership_tax_records_url?: string | null
           school_id?: string | null
           distance_to_campus?: number | null
           available_term?: AcademicTerm | null
@@ -335,6 +341,9 @@ export interface Database {
           verification_required?: VerificationRequirement[]
           landlord_dealbreakers?: LandlordDealbreaker[]
           max_occupants?: number | null
+          ownership_deed_url?: string | null
+          ownership_title_record_url?: string | null
+          ownership_tax_records_url?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -375,6 +384,9 @@ export interface Database {
           lister_email?: string | null
           lister_phone?: string | null
           is_active?: boolean
+          ownership_deed_url?: string | null
+          ownership_title_record_url?: string | null
+          ownership_tax_records_url?: string | null
           school_id?: string | null
           distance_to_campus?: number | null
           available_term?: AcademicTerm | null

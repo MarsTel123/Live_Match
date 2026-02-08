@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight, ArrowLeft, MapPin, Building2, Bed, Bath,
   DollarSign, Calendar, PawPrint, Car, Sofa, CheckCircle,
-  Droplets,
+  Droplets, FileCheck, Upload, Loader2,
 } from 'lucide-react';
 import { LocationSearch } from '../../../components';
 import type { LocationResult } from '../../../components/LocationSearch';
@@ -17,6 +17,7 @@ const STEPS = [
   { id: 'rooms', title: 'Rooms', icon: Bed },
   { id: 'rent', title: 'Rent & Availability', icon: DollarSign },
   { id: 'features', title: 'Features', icon: CheckCircle },
+  { id: 'ownership', title: 'Legal Documentation', icon: FileCheck },
 ];
 
 type PropertyType = 'apartment' | 'house' | 'condo' | 'townhouse' | 'studio';
@@ -25,6 +26,7 @@ export default function AddPropertyPage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Form state
   const [address, setAddress] = useState('');
@@ -42,6 +44,12 @@ export default function AddPropertyPage() {
   const [laundry, setLaundry] = useState<'in_unit' | 'in_building' | 'nearby' | 'none'>('none');
   const [furnished, setFurnished] = useState(false);
   const [utilities, setUtilities] = useState<'included' | 'partial' | 'not_included'>('not_included');
+  // Ownership documentation (required to list property)
+  const [ownershipDeedUrl, setOwnershipDeedUrl] = useState('');
+  const [ownershipTitleRecordUrl, setOwnershipTitleRecordUrl] = useState('');
+  const [ownershipTaxRecordsUrl, setOwnershipTaxRecordsUrl] = useState('');
+  const [uploadingDoc, setUploadingDoc] = useState<'deed' | 'title_record' | 'tax_records' | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const currentStep = STEPS[step];
   const isLastStep = step === STEPS.length - 1;
@@ -54,11 +62,40 @@ export default function AddPropertyPage() {
       case 'rooms': return bedrooms >= 0 && bathrooms > 0;
       case 'rent': return rent > 0 && availableDate !== '';
       case 'features': return true;
+      case 'ownership': return !!ownershipDeedUrl && !!ownershipTitleRecordUrl && !!ownershipTaxRecordsUrl;
       default: return true;
     }
   };
 
+  const handleOwnershipUpload = async (
+    type: 'deed' | 'title_record' | 'tax_records',
+    file: File
+  ) => {
+    setUploadError(null);
+    setUploadingDoc(type);
+    try {
+      const formData = new FormData();
+      formData.set('file', file);
+      formData.set('documentType', type);
+      const res = await fetch('/api/upload/ownership-document', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setUploadError(data.error || 'Upload failed');
+        return;
+      }
+      if (type === 'deed') setOwnershipDeedUrl(data.url || '');
+      if (type === 'title_record') setOwnershipTitleRecordUrl(data.url || '');
+      if (type === 'tax_records') setOwnershipTaxRecordsUrl(data.url || '');
+    } finally {
+      setUploadingDoc(null);
+    }
+  };
+
   const handleSubmit = async () => {
+    setSubmitError(null);
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/houses', {
@@ -80,16 +117,21 @@ export default function AddPropertyPage() {
           laundry,
           furnished,
           utilities,
+          ownership_deed_url: ownershipDeedUrl,
+          ownership_title_record_url: ownershipTitleRecordUrl,
+          ownership_tax_records_url: ownershipTaxRecordsUrl,
         }),
       });
 
       if (res.ok) {
         router.push('/properties');
       } else {
-        console.error('Failed to create property');
+        const data = await res.json().catch(() => ({}));
+        setSubmitError(data.error || 'Failed to create property');
       }
     } catch (err) {
       console.error('Error creating property:', err);
+      setSubmitError('Something went wrong. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -342,12 +384,91 @@ export default function AddPropertyPage() {
                 </div>
               </div>
             )}
+
+            {/* Legal Documentation (ownership proof) */}
+            {currentStep.id === 'ownership' && (
+              <div className="space-y-6">
+                <div className="text-center mb-4">
+                  <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
+                    <FileCheck className="text-purple-400" size={32} />
+                  </div>
+                  <p className="text-slate-400">Upload legal documents to verify property ownership</p>
+                  <p className="text-slate-500 text-sm mt-1">PDF or image (JPEG, PNG, WebP). Max 10MB each.</p>
+                </div>
+
+                {uploadError && (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-sm">
+                    {uploadError}
+                  </div>
+                )}
+
+                {[
+                  {
+                    key: 'deed' as const,
+                    label: 'Deed',
+                    description: 'Property deed proving ownership',
+                    url: ownershipDeedUrl,
+                    setUrl: setOwnershipDeedUrl,
+                  },
+                  {
+                    key: 'title_record' as const,
+                    label: 'Title record',
+                    description: 'Official title record for the property',
+                    url: ownershipTitleRecordUrl,
+                    setUrl: setOwnershipTitleRecordUrl,
+                  },
+                  {
+                    key: 'tax_records' as const,
+                    label: 'Tax records',
+                    description: 'Property tax records (e.g. current year)',
+                    url: ownershipTaxRecordsUrl,
+                    setUrl: setOwnershipTaxRecordsUrl,
+                  },
+                ].map(({ key, label, description, url }) => (
+                  <div key={key} className="p-4 rounded-2xl border-2 border-dark-600 bg-dark-800/50">
+                    <label className="block text-sm font-medium text-slate-300 mb-1">{label} *</label>
+                    <p className="text-slate-500 text-xs mb-3">{description}</p>
+                    <div className="flex items-center gap-3">
+                      <label className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 border-dashed border-dark-500 bg-dark-700/50 hover:border-purple-500/50 cursor-pointer transition-colors">
+                        <input
+                          type="file"
+                          accept=".pdf,image/jpeg,image/png,image/webp,application/pdf"
+                          className="sr-only"
+                          disabled={!!uploadingDoc}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleOwnershipUpload(key, f);
+                            e.target.value = '';
+                          }}
+                        />
+                        {uploadingDoc === key ? (
+                          <Loader2 size={18} className="text-purple-400 animate-spin" />
+                        ) : (
+                          <Upload size={18} className="text-slate-400" />
+                        )}
+                        <span className="text-slate-300 text-sm">
+                          {url ? 'Replace file' : 'Choose file'}
+                        </span>
+                      </label>
+                      {url && (
+                        <span className="text-green-400 text-sm flex items-center gap-1 shrink-0">
+                          <CheckCircle size={16} /> Uploaded
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </motion.div>
         </AnimatePresence>
       </div>
 
       {/* Continue Button */}
       <div className="fixed bottom-20 left-0 right-0 px-4 py-4 bg-dark-950/90 backdrop-blur-lg border-t border-dark-800">
+        {submitError && (
+          <p className="text-red-400 text-sm mb-2 text-center">{submitError}</p>
+        )}
         <button onClick={handleNext} disabled={isSubmitting || !canProceed()} className="btn btn-primary w-full py-4 disabled:opacity-70">
           {isSubmitting ? (
             <span className="flex items-center gap-2">
