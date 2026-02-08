@@ -114,6 +114,8 @@ export default function OnboardingPage() {
   const [selectedTerms, setSelectedTerms] = useState<{ term: AcademicTerm; year: number }[]>([]);
   const [leaseDurationMonths, setLeaseDurationMonths] = useState(12);
   const [selectedNeighborhoods, setSelectedNeighborhoods] = useState<string[]>([]);
+  const [availableNeighborhoods, setAvailableNeighborhoods] = useState<string[]>([]);
+  const [neighborhoodsLoading, setNeighborhoodsLoading] = useState(false);
   const [locationRadius, setLocationRadius] = useState(5);
   const [budgetMin, setBudgetMin] = useState(800);
   const [budgetMax, setBudgetMax] = useState(2500);
@@ -236,11 +238,68 @@ export default function OnboardingPage() {
     };
   }, []);
 
+  // Fetch neighborhoods when a school is selected
+  useEffect(() => {
+    if (!selectedSchoolName) {
+      setAvailableNeighborhoods([]);
+      return;
+    }
+
+    // If it's a DB school with default neighborhoods, use those
+    const dbSchool = schools.find(s => s.name === selectedSchoolName || s.fullName === selectedSchoolName);
+    if (dbSchool && dbSchool.defaultNeighborhoods.length > 0) {
+      setAvailableNeighborhoods(dbSchool.defaultNeighborhoods);
+      return;
+    }
+
+    // Otherwise, fetch neighborhoods dynamically
+    let cancelled = false;
+    async function fetchNeighborhoods() {
+      setNeighborhoodsLoading(true);
+      try {
+        const res = await fetch(`/api/neighborhoods?school=${encodeURIComponent(selectedSchoolName)}`);
+        const data = await res.json();
+        if (!cancelled) {
+          setAvailableNeighborhoods(data.neighborhoods || []);
+        }
+      } catch (err) {
+        console.error('Failed to fetch neighborhoods:', err);
+        if (!cancelled) setAvailableNeighborhoods([]);
+      } finally {
+        if (!cancelled) setNeighborhoodsLoading(false);
+      }
+    }
+    fetchNeighborhoods();
+
+    return () => { cancelled = true; };
+  }, [selectedSchoolName, schools]);
+
   // ============================================================
   // Helpers
   // ============================================================
 
   const selectedSchool = schools.find(s => s.id === selectedSchoolId);
+
+  // Generate generic academic terms for schools not in the DB
+  const getGenericAcademicTerms = (): Record<string, Record<string, { start: string; end: string }>> => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const terms: Record<string, Record<string, { start: string; end: string }>> = {};
+    for (let y = currentYear; y <= currentYear + 1; y++) {
+      terms[String(y)] = {
+        fall: { start: `${y}-08-25`, end: `${y}-12-15` },
+        winter: { start: `${y}-01-05`, end: `${y}-03-20` },
+        spring: { start: `${y}-03-25`, end: `${y}-06-10` },
+        summer: { start: `${y}-06-15`, end: `${y}-08-20` },
+      };
+    }
+    return terms;
+  };
+
+  // Use DB terms if available, otherwise generic ones
+  const activeAcademicTerms = selectedSchool?.academicTerms && Object.keys(selectedSchool.academicTerms).length > 0
+    ? selectedSchool.academicTerms
+    : getGenericAcademicTerms();
 
   const formatPhoneNumber = (value: string) => {
     const digits = value.replace(/\D/g, '');
@@ -270,7 +329,7 @@ export default function OnboardingPage() {
 
   // Calculate academic term date range from selected terms
   const getTermDateRange = () => {
-    if (selectedTerms.length === 0 || !selectedSchool) return { start: '', end: '' };
+    if (selectedTerms.length === 0) return { start: '', end: '' };
     const sorted = [...selectedTerms].sort((a, b) => {
       if (a.year !== b.year) return a.year - b.year;
       const order: AcademicTerm[] = ['winter', 'spring', 'summer', 'fall'];
@@ -278,7 +337,7 @@ export default function OnboardingPage() {
     });
     const firstTerm = sorted[0];
     const lastTerm = sorted[sorted.length - 1];
-    const terms = selectedSchool.academicTerms;
+    const terms = activeAcademicTerms;
     const startDate = terms?.[String(firstTerm.year)]?.[firstTerm.term]?.start || '';
     const endDate = terms?.[String(lastTerm.year)]?.[lastTerm.term]?.end || '';
     return { start: startDate, end: endDate };
@@ -682,38 +741,36 @@ export default function OnboardingPage() {
                   </div>
                   <p className="text-slate-400">Select the terms you need housing for</p>
                 </div>
-                {selectedSchool && (
-                  <div className="space-y-4">
-                    {Object.entries(selectedSchool.academicTerms || {}).map(([year, terms]) => (
-                      <div key={year}>
-                        <h3 className="text-sm font-medium text-slate-300 mb-2">{year}-{parseInt(year) + 1}</h3>
-                        <div className="grid grid-cols-2 gap-2">
-                          {Object.entries(terms).map(([term, dates]) => {
-                            const isSelected = selectedTerms.some(t => t.term === term as AcademicTerm && t.year === parseInt(year));
-                            return (
-                              <button key={`${year}-${term}`} onClick={() => toggleTerm(term as AcademicTerm, parseInt(year))}
-                                className={`p-3 rounded-xl border-2 transition-all text-left ${
-                                  isSelected ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
-                                }`}>
-                                <p className={`text-sm font-medium ${isSelected ? 'text-purple-300' : 'text-slate-300'}`}>
-                                  {ACADEMIC_TERM_LABELS[term as AcademicTerm]} {year}
-                                </p>
-                                <p className="text-xs text-slate-500">
-                                  {new Date(dates.start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - {new Date(dates.end).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                                </p>
-                                {isSelected && <CheckCircle size={14} className="text-purple-400 mt-1" />}
-                              </button>
-                            );
-                          })}
-                        </div>
+                <div className="space-y-4">
+                  {Object.entries(activeAcademicTerms).map(([year, terms]) => (
+                    <div key={year}>
+                      <h3 className="text-sm font-medium text-slate-300 mb-2">{year}-{parseInt(year) + 1}</h3>
+                      <div className="grid grid-cols-2 gap-2">
+                        {Object.entries(terms).map(([term, dates]) => {
+                          const isSelected = selectedTerms.some(t => t.term === term as AcademicTerm && t.year === parseInt(year));
+                          return (
+                            <button key={`${year}-${term}`} onClick={() => toggleTerm(term as AcademicTerm, parseInt(year))}
+                              className={`p-3 rounded-xl border-2 transition-all text-left ${
+                                isSelected ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
+                              }`}>
+                              <p className={`text-sm font-medium ${isSelected ? 'text-purple-300' : 'text-slate-300'}`}>
+                                {ACADEMIC_TERM_LABELS[term as AcademicTerm]} {year}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {new Date(dates.start + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - {new Date(dates.end + 'T00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                              </p>
+                              {isSelected && <CheckCircle size={14} className="text-purple-400 mt-1" />}
+                            </button>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
-                )}
+                    </div>
+                  ))}
+                </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-2">Preferred lease length</label>
                   <div className="flex flex-wrap gap-2">
-                    {[3, 6, 9, 10, 12].map(months => (
+                    {[3, 6, 9, 10, 12, 18, 24, 36].map(months => (
                       <button key={months} onClick={() => setLeaseDurationMonths(months)}
                         className={`px-4 py-2 rounded-xl border-2 text-sm font-medium transition-all ${
                           leaseDurationMonths === months ? 'border-purple-500 bg-purple-600/10 text-purple-300' : 'border-dark-600 bg-dark-800/50 text-slate-400 hover:border-dark-500'
@@ -731,11 +788,17 @@ export default function OnboardingPage() {
                   <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
                     <MapPin className="text-purple-400" size={32} />
                   </div>
-                  <p className="text-slate-400">Select neighborhoods near {selectedSchool?.name || 'campus'}</p>
+                  <p className="text-slate-400">Select neighborhoods near {selectedSchoolName || 'campus'}</p>
                 </div>
-                {selectedSchool && (
+                {neighborhoodsLoading ? (
+                  <div className="flex items-center justify-center gap-3 py-8">
+                    <motion.div className="w-5 h-5 border-2 border-purple-400/30 border-t-purple-400 rounded-full"
+                      animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }} />
+                    <p className="text-slate-500 text-sm">Finding neighborhoods near your school...</p>
+                  </div>
+                ) : availableNeighborhoods.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
-                    {selectedSchool.defaultNeighborhoods.map(hood => (
+                    {availableNeighborhoods.map(hood => (
                       <button key={hood} onClick={() => setSelectedNeighborhoods(toggleArrayItem(selectedNeighborhoods, hood))}
                         className={`px-4 py-2 rounded-full border-2 text-sm font-medium transition-all ${
                           selectedNeighborhoods.includes(hood) ? 'border-purple-500 bg-purple-600/10 text-purple-300' : 'border-dark-600 bg-dark-800/50 text-slate-400 hover:border-dark-500'
@@ -744,6 +807,10 @@ export default function OnboardingPage() {
                         {hood}
                       </button>
                     ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-4">
+                    <p className="text-slate-500 text-sm">No neighborhoods found — you can skip this step or adjust the distance below</p>
                   </div>
                 )}
                 <div>
