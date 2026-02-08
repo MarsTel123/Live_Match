@@ -461,6 +461,16 @@ export const LIFESTYLE_LABELS = {
 } as const;
 
 // ============================================================
+// Recommendation / Scoring
+// ============================================================
+
+/** A house returned from the API with its recommendation score */
+export interface ScoredHouseResult {
+  matchScore: number      // 0-100 combined score
+  matchReasons: string[]  // Human-readable match reasons
+}
+
+// ============================================================
 // Lease Contract types for landlords (unchanged)
 // ============================================================
 

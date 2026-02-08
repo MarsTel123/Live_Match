@@ -45,7 +45,6 @@ export default function Header({
             </h1>
           ) : (
             <button onClick={() => router.push('/')} className="flex items-center gap-2">
-              <span className="text-2xl">🏠</span>
               <span 
                 className="text-xl font-bold text-gradient"
                 style={{ fontFamily: 'var(--font-bricolage)' }}

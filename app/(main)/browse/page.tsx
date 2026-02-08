@@ -1,13 +1,19 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '../../store';
 import Header from '../../components/Header';
 import SwipeCard from '../../components/SwipeCard';
 import EmptyState from '../../components/EmptyState';
-import { Home, MapPin, GraduationCap, Clock, Zap } from 'lucide-react';
+import { Home, MapPin, GraduationCap, Clock } from 'lucide-react';
 import type { House } from '../../types';
+
+// Extended house type with match scoring data from the API
+interface ScoredHouseData extends House {
+  matchScore?: number;
+  matchReasons?: string[];
+}
 
 export default function BrowsePage() {
   const {
@@ -17,17 +23,16 @@ export default function BrowsePage() {
     passHouse,
     getUnseenHouses,
     addInterestMatch,
-    incrementSwipeCount,
-    dailySwipeCount,
-    dailySwipeLimit,
-    setSwipeLimits,
     schools,
   } = useAppStore();
 
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [unseenHouses, setUnseenHouses] = useState<House[]>([]);
+  const [unseenHouses, setUnseenHouses] = useState<ScoredHouseData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Store match scores/reasons keyed by house ID (from API response)
+  const matchDataRef = useRef<Map<string, { matchScore: number; matchReasons: string[] }>>(new Map());
 
   // Load houses from API on mount
   useEffect(() => {
@@ -52,52 +57,67 @@ export default function BrowsePage() {
         const res = await fetch(`/api/houses?${params.toString()}`);
         const data = await res.json();
         if (data.houses) {
-          setHouses(data.houses.map((h: Record<string, unknown>) => ({
-            id: h.id,
-            photos: h.photos || [],
-            formattedAddress: h.formatted_address,
-            city: h.city,
-            state: h.state,
-            zipCode: h.zip_code,
-            latitude: h.latitude,
-            longitude: h.longitude,
-            propertyType: h.property_type,
-            bedrooms: h.bedrooms,
-            bathrooms: h.bathrooms,
-            squareFootage: h.square_footage,
-            rent: h.rent,
-            features: {
-              pool: h.pool,
-              garage: h.garage,
-              garageSpaces: h.garage_spaces,
-              coolingType: h.cooling_type,
-              heatingType: h.heating_type,
-              petFriendly: h.pet_friendly,
-              parking: h.parking,
-              laundry: h.laundry,
-              furnished: h.furnished,
-            },
-            schoolId: h.school_id,
-            distanceToCampus: h.distance_to_campus,
-            availableTerm: h.available_term,
-            availableYear: h.available_year,
-            minLeaseMonths: h.min_lease_months,
-            maxLeaseMonths: h.max_lease_months,
-            studentTypesAccepted: h.student_types_accepted || [],
-            verificationRequired: h.verification_required || [],
-            landlordDealbreakers: h.landlord_dealbreakers || [],
-            maxOccupants: h.max_occupants,
-            yearBuilt: h.year_built,
-            availableDate: h.available_date,
-            description: h.description,
-            listerId: h.lister_id,
-            listerName: h.lister_name,
-            listerEmail: h.lister_email,
-            listerPhone: h.lister_phone,
-            utilities: h.utilities,
-            deposit: h.deposit,
-            createdAt: h.created_at,
-          })));
+          const mapped = data.houses.map((h: Record<string, unknown>) => {
+            const house: ScoredHouseData = {
+              id: h.id as string,
+              photos: (h.photos as string[]) || [],
+              formattedAddress: h.formatted_address as string,
+              city: h.city as string,
+              state: h.state as string,
+              zipCode: h.zip_code as string,
+              latitude: h.latitude as number | undefined,
+              longitude: h.longitude as number | undefined,
+              propertyType: h.property_type as House['propertyType'],
+              bedrooms: h.bedrooms as number,
+              bathrooms: h.bathrooms as number,
+              squareFootage: h.square_footage as number | undefined,
+              rent: h.rent as number,
+              features: {
+                pool: h.pool as boolean | undefined,
+                garage: h.garage as boolean | undefined,
+                garageSpaces: h.garage_spaces as number | undefined,
+                coolingType: h.cooling_type as 'central' | 'window' | 'none' | undefined,
+                heatingType: h.heating_type as 'central' | 'radiator' | 'none' | undefined,
+                petFriendly: h.pet_friendly as boolean | undefined,
+                parking: h.parking as boolean | undefined,
+                laundry: h.laundry as 'in_unit' | 'in_building' | 'nearby' | 'none' | undefined,
+                furnished: h.furnished as boolean | undefined,
+              },
+              schoolId: h.school_id as string | undefined,
+              distanceToCampus: h.distance_to_campus as number | undefined,
+              availableTerm: h.available_term as House['availableTerm'],
+              availableYear: h.available_year as number | undefined,
+              minLeaseMonths: h.min_lease_months as number | undefined,
+              maxLeaseMonths: h.max_lease_months as number | undefined,
+              studentTypesAccepted: (h.student_types_accepted as House['studentTypesAccepted']) || [],
+              verificationRequired: (h.verification_required as House['verificationRequired']) || [],
+              landlordDealbreakers: (h.landlord_dealbreakers as House['landlordDealbreakers']) || [],
+              maxOccupants: h.max_occupants as number | undefined,
+              yearBuilt: h.year_built as number | undefined,
+              availableDate: h.available_date as string,
+              description: h.description as string | undefined,
+              listerId: h.lister_id as string,
+              listerName: h.lister_name as string | undefined,
+              listerEmail: h.lister_email as string | undefined,
+              listerPhone: h.lister_phone as string | undefined,
+              utilities: h.utilities as House['utilities'],
+              deposit: h.deposit as number | undefined,
+              createdAt: h.created_at as string,
+              matchScore: h.match_score as number | undefined,
+              matchReasons: h.match_reasons as string[] | undefined,
+            };
+
+            // Cache match data
+            if (h.match_score !== undefined) {
+              matchDataRef.current.set(house.id, {
+                matchScore: h.match_score as number,
+                matchReasons: (h.match_reasons as string[]) || [],
+              });
+            }
+
+            return house;
+          });
+          setHouses(mapped);
         }
       } catch (err) {
         console.error('Failed to load houses:', err);
@@ -111,7 +131,12 @@ export default function BrowsePage() {
   // Filter houses based on student preferences
   const filteredHouses = useMemo(() => {
     const unseen = getUnseenHouses();
-    return unseen;
+    // Re-attach match data from ref and sort by score
+    return (unseen as ScoredHouseData[]).map(h => ({
+      ...h,
+      matchScore: matchDataRef.current.get(h.id)?.matchScore ?? h.matchScore,
+      matchReasons: matchDataRef.current.get(h.id)?.matchReasons ?? h.matchReasons,
+    }));
   }, [getUnseenHouses]);
 
   useEffect(() => {
@@ -121,18 +146,21 @@ export default function BrowsePage() {
 
   const currentHouse = unseenHouses[currentIndex];
   const selectedSchool = schools.find(s => s.id === currentUser?.studentPreferences?.schoolId);
-  const swipesRemaining = dailySwipeLimit - dailySwipeCount;
+
+  // Fire-and-forget call to the swipe-learn endpoint
+  const learnFromSwipe = useCallback((houseId: string, action: 'like' | 'pass') => {
+    fetch('/api/swipe-learn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ houseId, action }),
+    }).catch(err => console.error('Swipe-learn failed:', err));
+  }, []);
 
   const handleSwipe = useCallback(async (direction: 'left' | 'right') => {
     if (!currentHouse) return;
 
     if (direction === 'right') {
       // Express interest via API
-      if (swipesRemaining <= 0) {
-        setError('Daily swipe limit reached. Come back tomorrow or verify your account for more swipes.');
-        return;
-      }
-
       try {
         const res = await fetch('/api/interest', {
           method: 'POST',
@@ -143,10 +171,6 @@ export default function BrowsePage() {
 
         if (!res.ok) {
           setError(data.error || 'Failed to express interest');
-          if (res.status !== 429) {
-            // Don't remove card on rate limit
-            return;
-          }
           return;
         }
 
@@ -154,11 +178,10 @@ export default function BrowsePage() {
         if (data.interest) {
           addInterestMatch(data.interest);
         }
-        incrementSwipeCount();
-        if (data.remaining !== undefined) {
-          setSwipeLimits(dailySwipeCount + 1, dailySwipeLimit);
-        }
         setError(null);
+
+        // Learn from like (fire-and-forget)
+        learnFromSwipe(currentHouse.id, 'like');
       } catch (err) {
         console.error('Failed to express interest:', err);
         setError('Something went wrong. Please try again.');
@@ -166,15 +189,23 @@ export default function BrowsePage() {
       }
     } else {
       passHouse(currentHouse.id);
+      // Learn from pass (fire-and-forget)
+      learnFromSwipe(currentHouse.id, 'pass');
     }
 
     // Remove card with animation
     setTimeout(() => {
       setUnseenHouses(prev => prev.filter(h => h.id !== currentHouse.id));
     }, 300);
-  }, [currentHouse, passHouse, addInterestMatch, incrementSwipeCount, swipesRemaining, dailySwipeCount, dailySwipeLimit, setSwipeLimits]);
+  }, [currentHouse, passHouse, addInterestMatch, learnFromSwipe]);
 
-  const getMatchReasons = (house: House): string[] => {
+  const getMatchReasons = (house: ScoredHouseData): string[] => {
+    // Use server-computed match reasons if available
+    if (house.matchReasons && house.matchReasons.length > 0) {
+      return house.matchReasons.slice(0, 4);
+    }
+
+    // Fallback: compute client-side
     const reasons: string[] = [];
 
     if (house.distanceToCampus !== undefined && house.distanceToCampus !== null) {
@@ -225,13 +256,6 @@ export default function BrowsePage() {
           </motion.div>
         )}
 
-        {/* Swipe Limit Indicator */}
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-          className="mb-4 flex items-center gap-2 text-xs text-slate-500">
-          <Zap size={12} className={swipesRemaining > 5 ? 'text-emerald-400' : 'text-amber-400'} />
-          <span>{swipesRemaining} swipes remaining today</span>
-        </motion.div>
-
         {/* Error Message */}
         {error && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -252,7 +276,8 @@ export default function BrowsePage() {
                 )}
                 {currentHouse && (
                   <SwipeCard key={currentHouse.id} item={currentHouse} type="house" onSwipe={handleSwipe}
-                    matchReasons={getMatchReasons(currentHouse)} />
+                    matchReasons={getMatchReasons(currentHouse)}
+                    matchScore={currentHouse.matchScore} />
                 )}
               </AnimatePresence>
             </div>

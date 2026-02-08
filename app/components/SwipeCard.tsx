@@ -10,6 +10,7 @@ interface SwipeCardProps {
   type: 'house' | 'roommate';
   onSwipe: (direction: 'left' | 'right') => void;
   matchReasons?: string[];
+  matchScore?: number; // 0-100 recommendation score
 }
 
 const isHouse = (item: House | Roommate): item is House => {
@@ -25,7 +26,22 @@ const propertyTypeLabels: Record<string, string> = {
   studio: 'Studio',
 };
 
-export default function SwipeCard({ item, type, onSwipe, matchReasons = [] }: SwipeCardProps) {
+// Get match score badge color based on score
+function getMatchScoreColor(score: number): string {
+  if (score >= 80) return 'bg-emerald-500';
+  if (score >= 60) return 'bg-purple-500';
+  if (score >= 40) return 'bg-amber-500';
+  return 'bg-slate-500';
+}
+
+function getMatchScoreTextColor(score: number): string {
+  if (score >= 80) return 'text-emerald-400';
+  if (score >= 60) return 'text-purple-400';
+  if (score >= 40) return 'text-amber-400';
+  return 'text-slate-400';
+}
+
+export default function SwipeCard({ item, type, onSwipe, matchReasons = [], matchScore }: SwipeCardProps) {
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const [exitDirection, setExitDirection] = useState<'left' | 'right' | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -116,6 +132,14 @@ export default function SwipeCard({ item, type, onSwipe, matchReasons = [] }: Sw
             </>
           )}
           
+          {/* Match Score Badge */}
+          {matchScore !== undefined && matchScore > 0 && (
+            <div className={`absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full ${getMatchScoreColor(matchScore)}/90 backdrop-blur-sm flex items-center gap-1.5 shadow-lg`}>
+              <Sparkles size={12} className="text-white" />
+              <span className="text-white text-xs font-bold">{matchScore}% Match</span>
+            </div>
+          )}
+
           {/* Swipe Indicators */}
           <motion.div
             className="absolute top-4 left-4 px-4 py-2 bg-emerald/90 text-white font-bold rounded-lg rotate-[-12deg]"

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { createInterest, checkAndIncrementSwipeLimit, hasExistingInterest, getStudentInterests } from '@/lib/db/interests'
+import { createInterest, hasExistingInterest, getStudentInterests } from '@/lib/db/interests'
 import { getUserById } from '@/lib/db/users'
 import { getHouseById } from '@/lib/db/houses'
 
@@ -29,31 +29,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'Only students can express interest' },
         { status: 403 }
-      )
-    }
-
-    // Check verification status
-    const isEduVerified = user.edu_email_verified
-    const isPhoneVerified = user.phone_verified
-
-    if (!isEduVerified && !isPhoneVerified) {
-      return NextResponse.json(
-        { error: 'You must verify your .edu email or phone number before expressing interest' },
-        { status: 403 }
-      )
-    }
-
-    // Calculate swipe limit based on verification level
-    let maxSwipes = 10 // unverified base
-    if (isPhoneVerified) maxSwipes = 20
-    if (isEduVerified && isPhoneVerified) maxSwipes = 50
-
-    // Check swipe limit
-    const limitResult = await checkAndIncrementSwipeLimit(session.user.id, maxSwipes)
-    if (!limitResult.allowed) {
-      return NextResponse.json(
-        { error: 'Daily swipe limit reached. Verify your account for more swipes.', remaining: 0 },
-        { status: 429 }
       )
     }
 
@@ -88,7 +63,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       interest,
-      remaining: limitResult.remaining,
     }, { status: 201 })
   } catch (error) {
     console.error('Error expressing interest:', error)

@@ -3,8 +3,12 @@ import { auth } from '@/auth'
 import { getAvailableHouses, createHouse, getHousesByLister } from '@/lib/db/houses'
 import { filterByRadius } from '@/lib/geo'
 import { getUserById } from '@/lib/db/users'
+import { createAdminSupabaseClient } from '@/lib/supabase/server'
+import { scoreAndRankHouses } from '@/lib/recommendation/scoring'
+import { getDefaultWeights } from '@/lib/recommendation/adaptive'
+import type { PreferenceWeights } from '@/lib/recommendation/types'
 
-// GET /api/houses - Get available houses for browsing
+// GET /api/houses - Get available houses for browsing (with recommendation scoring)
 export async function GET(request: NextRequest) {
   try {
     const session = await auth()
@@ -45,9 +49,9 @@ export async function GET(request: NextRequest) {
       petFriendly: petFriendly ? petFriendly === 'true' : undefined,
     }
 
-    const fetchLimit = (lat && lng && radius)
-      ? Math.max(100, (limit ? parseInt(limit) : 20) * 3)
-      : (limit ? parseInt(limit) : 20)
+    // Fetch a larger pool for scoring (5x limit)
+    const requestedLimit = limit ? parseInt(limit) : 20
+    const fetchLimit = Math.max(100, requestedLimit * 5)
 
     let houses = await getAvailableHouses(
       session.user.id,
@@ -74,32 +78,7 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // Filter by student type and lease duration compatibility
-    const user = await getUserById(session.user.id)
-    if (user && user.user_type === 'tenant') {
-      const studentType = user.student_type
-      const studentLeaseDuration = user.lease_duration_months
-
-      houses = houses.filter(h => {
-        const rec = h as unknown as Record<string, unknown>
-        // Check student type acceptance
-        const acceptedTypes = rec.student_types_accepted as string[] | null
-        if (acceptedTypes && acceptedTypes.length > 0 && studentType) {
-          if (!acceptedTypes.includes(studentType)) return false
-        }
-
-        // Check lease duration overlap
-        const houseMin = rec.min_lease_months as number | null
-        const houseMax = rec.max_lease_months as number | null
-        if (studentLeaseDuration && houseMin && houseMax) {
-          if (studentLeaseDuration < houseMin || studentLeaseDuration > houseMax) return false
-        }
-
-        return true
-      })
-    }
-
-    // Apply location-based filtering if coordinates provided
+    // Apply location-based filtering if coordinates provided (before scoring)
     if (lat && lng && radius) {
       const centerLat = parseFloat(lat)
       const centerLng = parseFloat(lng)
@@ -116,12 +95,81 @@ export async function GET(request: NextRequest) {
           centerLng,
           radiusMiles
         )
-
-        houses = housesWithDistance.slice(0, limit ? parseInt(limit) : 20)
+        houses = housesWithDistance
       }
     }
 
-    return NextResponse.json({ houses })
+    // Fetch user for recommendation scoring
+    const user = await getUserById(session.user.id)
+
+    if (user && user.user_type === 'tenant') {
+      // Fetch learned preference weights
+      const supabase = await createAdminSupabaseClient()
+      const { data: weightRow } = await supabase
+        .from('tenant_preference_weights')
+        .select('weights, swipe_count')
+        .eq('user_id', session.user.id)
+        .single()
+
+      const weights: PreferenceWeights = (weightRow?.weights as PreferenceWeights) || getDefaultWeights()
+      const swipeCount: number = (weightRow?.swipe_count as number) || 0
+
+      // Get school coordinates for distance scoring
+      let schoolLat: number | null = null
+      let schoolLng: number | null = null
+      if (lat && lng) {
+        schoolLat = parseFloat(lat)
+        schoolLng = parseFloat(lng)
+      } else if (user.school_id) {
+        const { data: school } = await supabase
+          .from('schools')
+          .select('latitude, longitude')
+          .eq('id', user.school_id)
+          .single()
+        if (school) {
+          schoolLat = school.latitude as number | null
+          schoolLng = school.longitude as number | null
+        }
+      }
+
+      // Build tenant context for scoring
+      const tenantContext = {
+        budgetMin: user.budget_min || 0,
+        budgetMax: user.budget_max || 10000,
+        schoolLat,
+        schoolLng,
+        locationRadius: user.location_radius || 5,
+        mustHaves: user.must_haves || [],
+        niceToHaves: user.nice_to_haves || [],
+        preferredNeighborhoods: user.preferred_neighborhoods || [],
+        studentType: user.student_type,
+        leaseDurationMonths: user.lease_duration_months,
+        smoking: user.smoking,
+        pets: user.pets,
+        guests: user.guests,
+        eduEmailVerified: user.edu_email_verified,
+        phoneVerified: user.phone_verified,
+        studentIdVerified: user.student_id_verified,
+      }
+
+      // Score and rank houses (this also applies landlord criteria filter)
+      const housesAsRecords = houses.map(h => h as unknown as Record<string, unknown>)
+      const scoredHouses = scoreAndRankHouses(housesAsRecords, tenantContext, weights, swipeCount)
+
+      // Return top N scored houses with match metadata
+      const topHouses = scoredHouses.slice(0, requestedLimit)
+      const result = topHouses.map(sh => ({
+        ...sh.house,
+        match_score: sh.matchScore,
+        match_reasons: sh.matchReasons,
+      }))
+
+      return NextResponse.json({ houses: result })
+    }
+
+    // Non-tenant users get unscored results (fallback)
+    const limitedHouses = houses.slice(0, requestedLimit)
+    return NextResponse.json({ houses: limitedHouses })
   } catch (error) {
     console.error('Error fetching houses:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

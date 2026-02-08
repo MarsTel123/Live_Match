@@ -1,0 +1,5 @@
+export { extractFeatures } from './features'
+export { computeBaseScore, computeCombinedScore, checkLandlordCriteria, scoreAndRankHouses, generateMatchReasons } from './scoring'
+export { computeAdaptiveScore, updateWeights, getDefaultWeights } from './adaptive'
+export type { RecommendationFeatures, PreferenceWeights, DbTenantPreferenceWeights, ScoredHouse, LandlordFilterResult } from './types'
+export { FEATURE_KEYS } from './types'
