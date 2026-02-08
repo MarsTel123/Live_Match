@@ -341,9 +341,6 @@ export interface Database {
           verification_required?: VerificationRequirement[]
           landlord_dealbreakers?: LandlordDealbreaker[]
           max_occupants?: number | null
-          ownership_deed_url?: string | null
-          ownership_title_record_url?: string | null
-          ownership_tax_records_url?: string | null
           created_at?: string
           updated_at?: string
         }
