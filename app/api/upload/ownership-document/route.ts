@@ -65,6 +65,24 @@ export async function POST(request: NextRequest) {
     const path = `${session.user.id}/${crypto.randomUUID()}-${documentType}.${ext}`
 
     const supabase = await createAdminSupabaseClient()
+
+    // Ensure the storage bucket exists (auto-create on first upload)
+    const { data: buckets } = await supabase.storage.listBuckets()
+    if (!buckets?.find((b) => b.name === BUCKET)) {
+      const { error: createError } = await supabase.storage.createBucket(BUCKET, {
+        public: true,
+        fileSizeLimit: MAX_SIZE,
+        allowedMimeTypes: [...ALLOWED_TYPES],
+      })
+      if (createError && !createError.message?.includes('already exists')) {
+        console.error('Failed to create storage bucket:', createError)
+        return NextResponse.json(
+          { error: 'Storage configuration error' },
+          { status: 500 }
+        )
+      }
+    }
+
     const { data, error } = await supabase.storage
       .from(BUCKET)
       .upload(path, file, {
