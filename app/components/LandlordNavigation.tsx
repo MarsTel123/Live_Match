@@ -3,12 +3,13 @@
 import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { UserSearch, Building2, MessageCircle, Heart, User } from 'lucide-react';
+import { UserSearch, Building2, MessageCircle, FileText, Heart, User } from 'lucide-react';
 
 const navItems = [
   { href: '/applicants', icon: UserSearch, label: 'Applicants' },
   { href: '/properties', icon: Building2, label: 'Properties' },
   { href: '/messages', icon: MessageCircle, label: 'Messages', showBadge: true },
+  { href: '/contracts', icon: FileText, label: 'Contracts' },
   { href: '/matches', icon: Heart, label: 'Matches' },
   { href: '/profile', icon: User, label: 'Profile' },
 ];
@@ -51,7 +52,7 @@ export default function LandlordNavigation() {
             <button
               key={item.href}
               onClick={() => router.push(item.href)}
-              className={`relative flex flex-col items-center gap-1 px-3 py-2 rounded-xl transition-colors ${
+              className={`relative flex flex-col items-center gap-1 px-2.5 py-2 rounded-xl transition-colors ${
                 isActive ? 'text-purple-400' : 'text-slate-500 hover:text-slate-300'
               }`}
             >
@@ -64,14 +65,14 @@ export default function LandlordNavigation() {
                 />
               )}
               <div className="relative">
-                <item.icon size={22} className="relative z-10" />
+                <item.icon size={20} className="relative z-10" />
                 {item.showBadge && unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] bg-purple-500 rounded-full flex items-center justify-center text-[10px] font-bold text-white px-1 z-20">
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] bg-purple-500 rounded-full flex items-center justify-center text-[9px] font-bold text-white px-0.5 z-20">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
               </div>
-              <span className="text-xs font-medium relative z-10">{item.label}</span>
+              <span className="text-[10px] font-medium relative z-10">{item.label}</span>
             </button>
           );
         })}
