@@ -255,8 +255,7 @@ export default function LandingPage() {
             <span className="text-gradient">Built for College</span>
           </h1>
           <p className="text-lg sm:text-xl text-slate-400 max-w-xl mx-auto leading-relaxed">
-            Stop scrolling Zillow. Find housing that fits your school schedule,
-            student budget, and campus life.
+            Find housing and tenants that fits your schedule, budget, and life.
           </p>
         </motion.div>
 
