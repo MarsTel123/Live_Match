@@ -90,7 +90,7 @@ export default function PropertiesPage() {
             </h1>
             <p className="text-sm text-slate-400">{properties.length} listing{properties.length !== 1 ? 's' : ''}</p>
           </div>
-          <button onClick={() => router.push('/contracts/create')}
+          <button onClick={() => router.push('/properties/add')}
             className="btn btn-primary flex items-center gap-2 text-sm">
             <Plus size={16} /> Add Property
           </button>
@@ -101,7 +101,7 @@ export default function PropertiesPage() {
             icon={<Building2 size={40} />}
             title="No properties listed"
             description="Add your first rental property to start receiving student interest."
-            action={{ label: 'Add Property', onClick: () => router.push('/contracts/create') }}
+            action={{ label: 'Add Property', onClick: () => router.push('/properties/add') }}
           />
         ) : (
           <div className="space-y-3">

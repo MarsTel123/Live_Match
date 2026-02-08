@@ -123,6 +123,11 @@ export default function OnboardingPage() {
 
   // Landlord-specific state
   const [selectedCampusIds, setSelectedCampusIds] = useState<string[]>([]);
+  const [selectedCampusNames, setSelectedCampusNames] = useState<string[]>([]);
+  const [campusSearch, setCampusSearch] = useState('');
+  const [campusSearchResults, setCampusSearchResults] = useState<SchoolSearchResult[]>([]);
+  const [campusSearchLoading, setCampusSearchLoading] = useState(false);
+  const campusSearchTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [propertyAddress, setPropertyAddress] = useState('');
   const [preferredStudentTypes, setPreferredStudentTypes] = useState<StudentType[]>([]);
   const [minLeaseMonths, setMinLeaseMonths] = useState(6);
@@ -274,6 +279,35 @@ export default function OnboardingPage() {
     return () => { cancelled = true; };
   }, [selectedSchoolName, schools]);
 
+  // Debounced campus search (landlord)
+  const searchCampuses = useCallback((query: string) => {
+    if (campusSearchTimerRef.current) clearTimeout(campusSearchTimerRef.current);
+    if (query.trim().length < 2) {
+      setCampusSearchResults([]);
+      setCampusSearchLoading(false);
+      return;
+    }
+    setCampusSearchLoading(true);
+    campusSearchTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/schools/search?q=${encodeURIComponent(query.trim())}`);
+        const data = await res.json();
+        setCampusSearchResults(data.results || []);
+      } catch (err) {
+        console.error('Campus search failed:', err);
+        setCampusSearchResults([]);
+      } finally {
+        setCampusSearchLoading(false);
+      }
+    }, 300);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (campusSearchTimerRef.current) clearTimeout(campusSearchTimerRef.current);
+    };
+  }, []);
+
   // ============================================================
   // Helpers
   // ============================================================
@@ -358,7 +392,7 @@ export default function OnboardingPage() {
       case 'term-dates': return selectedTerms.length > 0;
       case 'neighborhood': return true; // neighborhoods are optional
       case 'budget-funding': return budgetMin > 0 && budgetMax > budgetMin && fundingSources.length > 0;
-      case 'campus-select': return selectedCampusIds.length > 0;
+      case 'campus-select': return selectedCampusNames.length > 0;
       case 'property-details': return propertyAddress.trim().length > 0;
       case 'student-prefs': return preferredStudentTypes.length > 0;
       case 'verification-reqs': return true; // optional
@@ -409,7 +443,12 @@ export default function OnboardingPage() {
 
       if (selectedUserType === 'landlord') {
         profileData.propertyAddress = propertyAddress;
-        profileData.targetSchoolIds = selectedCampusIds;
+        // Map campus names to DB IDs where possible, otherwise send names
+        const campusDbIds = selectedCampusNames
+          .map(name => schools.find(s => s.name === name || s.fullName === name)?.id)
+          .filter(Boolean);
+        profileData.targetSchoolIds = campusDbIds.length > 0 ? campusDbIds : undefined;
+        profileData.targetCampusNames = selectedCampusNames;
         profileData.preferredStudentTypes = preferredStudentTypes;
         profileData.verificationRequirements = verificationReqs;
         profileData.landlordPriorities = landlordPriorities;
@@ -423,6 +462,31 @@ export default function OnboardingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(profileData),
       });
+
+      // If landlord, also create the initial property listing
+      if (selectedUserType === 'landlord' && propertyAddress) {
+        try {
+          await fetch('/api/houses', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              formatted_address: propertyAddress,
+              rent: 0, // Landlord can update later
+              bedrooms: 1,
+              bathrooms: 1,
+              property_type: 'apartment',
+              available_date: new Date().toISOString().split('T')[0],
+              min_lease_months: minLeaseMonths,
+              max_lease_months: maxLeaseMonths,
+              student_types_accepted: preferredStudentTypes,
+              verification_required: verificationReqs,
+              landlord_dealbreakers: landlordDealbreakers,
+            }),
+          });
+        } catch (err) {
+          console.error('Failed to create initial property:', err);
+        }
+      }
 
       if (selectedUserType) setUserType(selectedUserType);
       completeOnboarding();
@@ -872,23 +936,107 @@ export default function OnboardingPage() {
                   <div className="w-20 h-20 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center mx-auto mb-4">
                     <SchoolIcon className="text-purple-400" size={32} />
                   </div>
-                  <p className="text-slate-400">Select the campuses your property is near</p>
+                  <p className="text-slate-400">Search for nearby campuses</p>
                 </div>
-                {schools.map((school) => (
-                  <button key={school.id} onClick={() => setSelectedCampusIds(toggleArrayItem(selectedCampusIds, school.id))}
-                    className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
-                      selectedCampusIds.includes(school.id) ? 'border-purple-500 bg-purple-600/10' : 'border-dark-600 bg-dark-800/50 hover:border-dark-500'
-                    }`}>
-                    <div className={`w-14 h-14 rounded-xl flex items-center justify-center text-xl font-bold ${
-                      selectedCampusIds.includes(school.id) ? 'bg-purple-600 text-white' : 'bg-dark-700 text-slate-400'
-                    }`}>{school.name.slice(0, 3)}</div>
-                    <div className="flex-1">
-                      <p className="font-semibold text-slate-100">{school.name}</p>
-                      <p className="text-sm text-slate-400">{school.fullName}</p>
-                    </div>
-                    {selectedCampusIds.includes(school.id) && <CheckCircle className="text-purple-400" size={24} />}
-                  </button>
-                ))}
+
+                {/* Search Bar */}
+                <div className="relative mb-2">
+                  <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    value={campusSearch}
+                    onChange={(e) => {
+                      setCampusSearch(e.target.value);
+                      searchCampuses(e.target.value);
+                    }}
+                    placeholder="Type a school name..."
+                    className="input pl-11 pr-10"
+                    autoFocus
+                  />
+                  {campusSearch && (
+                    <button
+                      onClick={() => { setCampusSearch(''); setCampusSearchResults([]); }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full hover:bg-dark-600 flex items-center justify-center transition-colors"
+                    >
+                      <X size={14} className="text-slate-400" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Selected campuses */}
+                {selectedCampusNames.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    {selectedCampusNames.map(name => (
+                      <span key={name} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-600/20 border border-purple-500/30 text-sm text-purple-300">
+                        {name}
+                        <button onClick={() => setSelectedCampusNames(selectedCampusNames.filter(n => n !== name))}
+                          className="hover:text-white transition-colors">
+                          <X size={14} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Loading */}
+                {campusSearchLoading && (
+                  <div className="flex items-center justify-center gap-3 py-6">
+                    <motion.div className="w-5 h-5 border-2 border-purple-400/30 border-t-purple-400 rounded-full"
+                      animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }} />
+                    <p className="text-slate-500 text-sm">Searching...</p>
+                  </div>
+                )}
+
+                {/* Search Results */}
+                {!campusSearchLoading && campusSearchResults.length > 0 && (
+                  <div className="space-y-2">
+                    {campusSearchResults
+                      .filter(r => !selectedCampusNames.includes(r.name))
+                      .map((result, i) => (
+                      <button key={`${result.name}-${i}`} onClick={() => {
+                        setSelectedCampusNames([...selectedCampusNames, result.name]);
+                        setCampusSearch('');
+                        setCampusSearchResults([]);
+                      }}
+                        className="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-dark-600 bg-dark-800/50 hover:border-purple-500/50 hover:bg-purple-600/5 transition-all text-left"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-dark-700 text-slate-400 flex items-center justify-center">
+                          <GraduationCap size={20} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-slate-100 truncate">{result.name}</p>
+                          {result.state && <p className="text-xs text-slate-500">{result.state}</p>}
+                        </div>
+                        <Plus size={18} className="text-slate-500" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Empty hint */}
+                {!campusSearchLoading && campusSearch.trim().length < 2 && selectedCampusNames.length === 0 && (
+                  <div className="text-center py-6">
+                    <p className="text-slate-500 text-sm">Start typing to find campuses near your property</p>
+                  </div>
+                )}
+
+                {/* No results + add custom */}
+                {!campusSearchLoading && campusSearch.trim().length >= 2 && campusSearchResults.filter(r => !selectedCampusNames.includes(r.name)).length === 0 && (
+                  <div className="text-center py-6">
+                    <p className="text-slate-500 text-sm mb-3">No results for &ldquo;{campusSearch.trim()}&rdquo;</p>
+                    <button onClick={() => {
+                      if (!selectedCampusNames.includes(campusSearch.trim())) {
+                        setSelectedCampusNames([...selectedCampusNames, campusSearch.trim()]);
+                      }
+                      setCampusSearch('');
+                      setCampusSearchResults([]);
+                    }}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-dashed border-dark-500 bg-dark-800/30 hover:border-purple-500/50 transition-all text-sm text-slate-300"
+                    >
+                      <Plus size={16} /> Add &ldquo;{campusSearch.trim()}&rdquo;
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

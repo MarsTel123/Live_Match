@@ -2,11 +2,12 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { UserSearch, Building2, Heart, User } from 'lucide-react';
+import { UserSearch, Building2, Heart, User, FileText } from 'lucide-react';
 
 const navItems = [
   { href: '/applicants', icon: UserSearch, label: 'Applicants' },
   { href: '/properties', icon: Building2, label: 'Properties' },
+  { href: '/contracts', icon: FileText, label: 'Contracts' },
   { href: '/matches', icon: Heart, label: 'Matches' },
   { href: '/profile', icon: User, label: 'Profile' },
 ];
