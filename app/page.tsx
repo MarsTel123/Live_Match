@@ -159,12 +159,6 @@ export default function LandingPage() {
                 >
                   Sign In
                 </button>
-                <button
-                  onClick={() => handleNavigate("/auth")}
-                  className="btn btn-primary text-sm py-2 px-4"
-                >
-                  Get Started
-                </button>
               </>
             )}
           </div>
@@ -302,7 +296,7 @@ export default function LandingPage() {
               </button>
               <button
                 onClick={() => handleNavigate("/auth")}
-                className="btn btn-secondary flex-1 text-center py-4 text-base"
+                className="btn btn-primary flex-1 text-center py-4 text-base"
               >
                 <Building2 size={18} /> I Own Property
               </button>
