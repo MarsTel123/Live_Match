@@ -277,12 +277,11 @@ export async function sendInterestMatchMessage(
 ) {
   const supabase = await createAdminSupabaseClient()
 
-  // Insert the message
+  // Insert the message (match_id is nullable after migration 003)
   const { data, error } = await supabase
     .from('messages')
     .insert({
       interest_match_id: interestMatchId,
-      match_id: interestMatchId, // Using interest_match_id as match_id for compat
       sender_id: senderId,
       content,
     })
@@ -301,6 +300,122 @@ export async function sendInterestMatchMessage(
     .eq('id', interestMatchId)
 
   return data
+}
+
+// Mark messages as read for an interest match
+export async function markInterestMessagesAsRead(
+  interestMatchId: string,
+  userId: string
+): Promise<boolean> {
+  const supabase = await createAdminSupabaseClient()
+
+  const { error } = await supabase
+    .from('messages')
+    .update({ read: true })
+    .eq('interest_match_id', interestMatchId)
+    .neq('sender_id', userId)
+    .eq('read', false)
+
+  if (error) {
+    console.error('Error marking interest messages as read:', error)
+    return false
+  }
+
+  return true
+}
+
+// Get all active conversations for a user (interest matches past interest_expressed)
+// Returns interest matches with other user info, house info, last message, and unread count
+export async function getConversations(userId: string) {
+  const supabase = await createServerSupabaseClient()
+
+  // Get interest matches where user is student or landlord, past interest_expressed, not declined
+  const { data: matches, error: matchesError } = await supabase
+    .from('interest_matches')
+    .select(`
+      id,
+      student_id,
+      landlord_id,
+      house_id,
+      stage,
+      last_message_at,
+      created_at,
+      student:users!interest_matches_student_id_fkey (id, name, photos, user_type),
+      landlord:users!interest_matches_landlord_id_fkey (id, name, photos, user_type),
+      house:houses (id, formatted_address, rent, photos)
+    `)
+    .or(`student_id.eq.${userId},landlord_id.eq.${userId}`)
+    .not('stage', 'in', '("interest_expressed","declined")')
+    .order('last_message_at', { ascending: false, nullsFirst: false })
+
+  if (matchesError || !matches) {
+    console.error('Error fetching conversations:', matchesError)
+    return []
+  }
+
+  // For each conversation, get the last message and unread count
+  const conversations = await Promise.all(
+    matches.map(async (match) => {
+      const matchRecord = match as Record<string, unknown>
+      const matchId = matchRecord.id as string
+
+      // Get the last message
+      const { data: lastMessages } = await supabase
+        .from('messages')
+        .select('content, sender_id, created_at')
+        .eq('interest_match_id', matchId)
+        .order('created_at', { ascending: false })
+        .limit(1)
+
+      // Get unread count
+      const { count: unreadCount } = await supabase
+        .from('messages')
+        .select('*', { count: 'exact', head: true })
+        .eq('interest_match_id', matchId)
+        .neq('sender_id', userId)
+        .eq('read', false)
+
+      const lastMessage = lastMessages && lastMessages.length > 0 ? lastMessages[0] : null
+      const student = matchRecord.student as Record<string, unknown> | null
+      const landlord = matchRecord.landlord as Record<string, unknown> | null
+      const house = matchRecord.house as Record<string, unknown> | null
+      const isStudent = matchRecord.student_id === userId
+      const otherUser = isStudent ? landlord : student
+
+      return {
+        id: matchId,
+        interestMatchId: matchId,
+        stage: matchRecord.stage,
+        otherUser: otherUser ? {
+          id: otherUser.id as string,
+          name: otherUser.name as string,
+          photos: (otherUser.photos as string[]) || [],
+          userType: otherUser.user_type as string,
+        } : null,
+        house: house ? {
+          id: house.id as string,
+          formattedAddress: house.formatted_address as string,
+          rent: house.rent as number,
+          photo: ((house.photos as string[]) || [])[0] || null,
+        } : null,
+        lastMessage: lastMessage ? {
+          content: (lastMessage as Record<string, unknown>).content as string,
+          senderId: (lastMessage as Record<string, unknown>).sender_id as string,
+          createdAt: (lastMessage as Record<string, unknown>).created_at as string,
+        } : null,
+        unreadCount: unreadCount || 0,
+        lastMessageAt: matchRecord.last_message_at as string | null,
+        createdAt: matchRecord.created_at as string,
+      }
+    })
+  )
+
+  // Sort: conversations with messages first (by last_message_at), then without messages (by created_at)
+  return conversations.sort((a, b) => {
+    const aTime = a.lastMessageAt || a.createdAt
+    const bTime = b.lastMessageAt || b.createdAt
+    return new Date(bTime).getTime() - new Date(aTime).getTime()
+  })
 }
 
 // Check and increment swipe limit for a user

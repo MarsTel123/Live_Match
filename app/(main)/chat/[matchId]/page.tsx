@@ -1,33 +1,47 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useParams, useRouter } from 'next/navigation';
-import { useAppStore } from '../../../store';
-import Header from '../../../components/Header';
+import { useSession } from 'next-auth/react';
+import { useRealtimeMessages } from '@/lib/hooks/use-realtime-messages';
+import type { Message } from '@/lib/hooks/use-realtime-messages';
 import ReportModal from '../../../components/ReportModal';
-import { 
-  Send, MoreVertical, Flag, Ban, Home, 
-  ArrowLeft, Info, DollarSign, MapPin, Calendar 
+import {
+  Send, MoreVertical, Flag, Ban,
+  ArrowLeft, Info, Building2, MapPin,
 } from 'lucide-react';
-import type { Roommate, House } from '../../../types';
+
+interface OtherUser {
+  id: string;
+  name: string;
+  photos: string[];
+  userType: string;
+}
+
+interface HouseInfo {
+  id: string;
+  formattedAddress: string;
+  rent: number;
+  photo: string | null;
+}
+
+interface MatchDetails {
+  id: string;
+  stage: string;
+  otherUser: OtherUser | null;
+  house: HouseInfo | null;
+}
 
 export default function ChatPage() {
   const params = useParams();
   const router = useRouter();
+  const { data: session } = useSession();
   const matchId = params.matchId as string;
-  
-  const { 
-    matches, 
-    roommates, 
-    messages, 
-    currentUser, 
-    sendMessage, 
-    markMessagesRead,
-    blockUser,
-    getSavedHousesList 
-  } = useAppStore();
-  
+  const currentUserId = session?.user?.id;
+
+  const [matchDetails, setMatchDetails] = useState<MatchDetails | null>(null);
+  const [matchLoading, setMatchLoading] = useState(true);
   const [newMessage, setNewMessage] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
@@ -35,53 +49,75 @@ export default function ChatPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Find match and roommate
-  const match = matches.find(m => m.id === matchId);
-  const roommateId = match?.usersIds.find(id => id !== currentUser?.id);
-  const roommate = roommates.find(r => r.id === roommateId);
-  
-  // Get messages for this match
-  const chatMessages = messages
-    .filter(m => m.matchId === matchId)
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  // Use realtime messages hook (interest match)
+  const {
+    messages: chatMessages,
+    isLoading: messagesLoading,
+    sendMessage: sendRealtimeMessage,
+  } = useRealtimeMessages({
+    interestMatchId: matchId,
+  });
 
-  // Get saved homes to share
-  const savedHomes: House[] = getSavedHousesList();
-
-  // Mark messages as read on mount
+  // Fetch match details (other user info, house info)
   useEffect(() => {
-    if (matchId) {
-      markMessagesRead(matchId);
+    async function fetchMatchDetails() {
+      try {
+        setMatchLoading(true);
+        // Use the conversations API to find this specific conversation
+        const res = await fetch('/api/conversations');
+        if (!res.ok) throw new Error('Failed to fetch conversations');
+        const data = await res.json();
+        const conversation = data.conversations?.find(
+          (c: { id: string }) => c.id === matchId
+        );
+        if (conversation) {
+          setMatchDetails({
+            id: conversation.id,
+            stage: conversation.stage,
+            otherUser: conversation.otherUser,
+            house: conversation.house,
+          });
+        }
+      } catch (err) {
+        console.error('Error fetching match details:', err);
+      } finally {
+        setMatchLoading(false);
+      }
     }
-  }, [matchId, markMessagesRead, chatMessages.length]);
+
+    if (matchId) {
+      fetchMatchDetails();
+    }
+  }, [matchId]);
 
   // Scroll to bottom when new messages arrive
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages.length]);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMessage.trim()) return;
-    
-    sendMessage(matchId, newMessage.trim());
+
+    const content = newMessage.trim();
     setNewMessage('');
+    await sendRealtimeMessage(content);
     inputRef.current?.focus();
-  };
+  }, [newMessage, sendRealtimeMessage]);
 
-  const handleBlock = () => {
-    if (roommateId) {
-      blockUser(roommateId);
-      router.push('/matches');
+  const handleBlock = useCallback(async () => {
+    if (!matchDetails?.otherUser?.id) return;
+    try {
+      await fetch('/api/block', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blockedId: matchDetails.otherUser.id }),
+      });
+    } catch {
+      // Block request may fail if API doesn't exist yet, navigate anyway
     }
-  };
-
-  const shareHome = (homeId: string) => {
-    const home = savedHomes.find(h => h.id === homeId);
-    if (home) {
-      sendMessage(matchId, `🏠 Check out this place: ${home.city} - $${home.rent}/mo`);
-    }
-  };
+    router.push('/messages');
+  }, [matchDetails, router]);
 
   const formatMessageTime = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -101,18 +137,35 @@ export default function ChatPage() {
 
   // Group messages by date
   const groupedMessages = chatMessages.reduce((groups, message) => {
-    const dateKey = new Date(message.createdAt).toDateString();
+    const dateKey = new Date(message.created_at).toDateString();
     if (!groups[dateKey]) groups[dateKey] = [];
     groups[dateKey].push(message);
     return groups;
-  }, {} as Record<string, typeof chatMessages>);
+  }, {} as Record<string, Message[]>);
 
-  if (!match || !roommate) {
+  const otherUser = matchDetails?.otherUser;
+  const house = matchDetails?.house;
+
+  // Loading state
+  if (matchLoading || messagesLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-dark-950">
+        <motion.div
+          className="w-10 h-10 border-2 border-purple-400/30 border-t-purple-400 rounded-full"
+          animate={{ rotate: 360 }}
+          transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
+        />
+      </div>
+    );
+  }
+
+  // Not found state
+  if (!matchDetails || !otherUser) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-dark-950">
         <p className="text-slate-400">Chat not found</p>
-        <button onClick={() => router.push('/matches')} className="btn btn-primary mt-4">
-          Back to Matches
+        <button onClick={() => router.push('/messages')} className="btn btn-primary mt-4">
+          Back to Messages
         </button>
       </div>
     );
@@ -124,26 +177,36 @@ export default function ChatPage() {
       <header className="sticky top-0 glass z-40">
         <div className="flex items-center h-14 px-2">
           <button
-            onClick={() => router.back()}
+            onClick={() => router.push('/messages')}
             className="w-10 h-10 rounded-full hover:bg-dark-700 flex items-center justify-center transition-colors"
           >
             <ArrowLeft size={20} className="text-slate-200" />
           </button>
 
-          <button 
-            onClick={() => router.push(`/roommate/${roommate.id}`)}
+          <button
+            onClick={() => setShowInfo(!showInfo)}
             className="flex-1 flex items-center gap-3 px-2"
           >
-            <img
-              src={roommate.photos[0] || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100'}
-              alt={roommate.name}
-              className="w-10 h-10 rounded-full object-cover"
-            />
+            {otherUser.photos?.[0] ? (
+              <img
+                src={otherUser.photos[0]}
+                alt={otherUser.name}
+                className="w-10 h-10 rounded-full object-cover"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-full bg-purple-600/20 border border-purple-500/30 flex items-center justify-center">
+                <span className="text-lg font-semibold text-purple-400">
+                  {otherUser.name?.charAt(0)?.toUpperCase() || '?'}
+                </span>
+              </div>
+            )}
             <div className="text-left">
-              <p className="font-semibold text-slate-100">{roommate.name}</p>
-              <p className="text-xs text-slate-500">
-                ${roommate.budgetMin}-${roommate.budgetMax}/mo
-              </p>
+              <p className="font-semibold text-slate-100">{otherUser.name}</p>
+              {house && (
+                <p className="text-xs text-slate-500 truncate max-w-[200px]">
+                  {house.formattedAddress}
+                </p>
+              )}
             </div>
           </button>
 
@@ -178,7 +241,7 @@ export default function ChatPage() {
                     Report
                   </button>
                   <button
-                    onClick={handleBlock}
+                    onClick={() => { setMenuOpen(false); handleBlock(); }}
                     className="w-full flex items-center gap-2 px-4 py-3 text-sm text-rose hover:bg-rose/10 transition-colors"
                   >
                     <Ban size={16} />
@@ -190,9 +253,9 @@ export default function ChatPage() {
           </div>
         </div>
 
-        {/* Roommate Info Panel */}
+        {/* Property Info Panel */}
         <AnimatePresence>
-          {showInfo && (
+          {showInfo && house && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
@@ -200,27 +263,28 @@ export default function ChatPage() {
               className="overflow-hidden border-t border-dark-600"
             >
               <div className="p-4 bg-dark-800">
-                <p className="text-sm text-slate-300 mb-3">{roommate.bio}</p>
-                <div className="flex flex-wrap gap-2 mb-3">
-                  <span className="tag text-xs">
-                    <DollarSign size={12} />
-                    ${roommate.budgetMin}-${roommate.budgetMax}
-                  </span>
-                  <span className="tag text-xs">
-                    <Calendar size={12} />
-                    Move: {new Date(roommate.moveInDate).toLocaleDateString('en-US', { month: 'short' })}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  <span className="tag tag-purple text-xs">
-                    {roommate.lifestyle.cleanliness === 'very_clean' ? '✨ Very Clean' : '🧹 Clean'}
-                  </span>
-                  <span className="tag text-xs">
-                    {roommate.lifestyle.sleepSchedule === 'early_bird' ? '🌅 Early Bird' : '🦉 Night Owl'}
-                  </span>
-                  <span className="tag text-xs">
-                    {roommate.lifestyle.pets === 'have_pets' ? '🐾 Has Pets' : roommate.lifestyle.pets === 'love_pets' ? '🐕 Pet Lover' : '🚫 No Pets'}
-                  </span>
+                <div className="flex items-start gap-3">
+                  {house.photo && (
+                    <img
+                      src={house.photo}
+                      alt="Property"
+                      className="w-16 h-16 rounded-lg object-cover shrink-0"
+                    />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Building2 size={14} className="text-purple-400 shrink-0" />
+                      <p className="text-sm text-slate-200 font-medium truncate">
+                        ${house.rent?.toLocaleString()}/mo
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <MapPin size={14} className="text-slate-500 shrink-0" />
+                      <p className="text-xs text-slate-400 truncate">
+                        {house.formattedAddress}
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </motion.div>
@@ -237,7 +301,8 @@ export default function ChatPage() {
             </div>
             <h3 className="font-semibold text-slate-100 mb-2">Say hello!</h3>
             <p className="text-slate-400 text-sm max-w-xs mx-auto">
-              You matched with {roommate.name}. Start a conversation to see if you'd be great roommates!
+              Start a conversation with {otherUser.name} about{' '}
+              {house ? `the property at ${house.formattedAddress}` : 'the listing'}.
             </p>
           </div>
         ) : (
@@ -245,11 +310,11 @@ export default function ChatPage() {
             <div key={dateKey}>
               <div className="flex items-center justify-center my-4">
                 <span className="text-xs text-slate-500 bg-dark-700 px-3 py-1 rounded-full">
-                  {formatDate(dateMessages[0].createdAt)}
+                  {formatDate(dateMessages[0].created_at)}
                 </span>
               </div>
               {dateMessages.map((message) => {
-                const isOwn = message.senderId === currentUser?.id;
+                const isOwn = message.sender_id === currentUserId;
                 return (
                   <motion.div
                     key={message.id}
@@ -266,7 +331,7 @@ export default function ChatPage() {
                     >
                       <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                       <p className={`text-xs mt-1 ${isOwn ? 'text-white/70' : 'text-slate-500'}`}>
-                        {formatMessageTime(message.createdAt)}
+                        {formatMessageTime(message.created_at)}
                       </p>
                     </div>
                   </motion.div>
@@ -277,30 +342,6 @@ export default function ChatPage() {
         )}
         <div ref={messagesEndRef} />
       </main>
-
-      {/* Share Homes Button */}
-      {savedHomes.length > 0 && (
-        <div className="fixed bottom-24 left-4 right-4 max-w-lg mx-auto">
-          <AnimatePresence>
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide"
-            >
-              {savedHomes.slice(0, 3).map((home) => (
-                <button
-                  key={home.id}
-                  onClick={() => shareHome(home.id)}
-                  className="flex-shrink-0 flex items-center gap-2 px-3 py-2 bg-dark-700 rounded-full shadow-md border border-dark-600 text-sm hover:bg-dark-600 transition-colors"
-                >
-                  <Home size={14} className="text-purple-400" />
-                  <span className="text-slate-200">${home.rent}/mo</span>
-                </button>
-              ))}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      )}
 
       {/* Message Input */}
       <div className="fixed bottom-0 left-0 right-0 bg-dark-800 border-t border-dark-600 p-4 safe-bottom">
@@ -325,17 +366,19 @@ export default function ChatPage() {
       </div>
 
       {/* Report Modal */}
-      <ReportModal
-        isOpen={reportModal}
-        onClose={() => setReportModal(false)}
-        reportedId={roommate.id}
-        reportedType="user"
-        reportedName={roommate.name}
-        onSubmit={(reason, details) => {
-          console.log('Report submitted:', { reason, details });
-        }}
-        onBlock={handleBlock}
-      />
+      {otherUser && (
+        <ReportModal
+          isOpen={reportModal}
+          onClose={() => setReportModal(false)}
+          reportedId={otherUser.id}
+          reportedType="user"
+          reportedName={otherUser.name}
+          onSubmit={(reason, details) => {
+            console.log('Report submitted:', { reason, details });
+          }}
+          onBlock={handleBlock}
+        />
+      )}
     </div>
   );
 }

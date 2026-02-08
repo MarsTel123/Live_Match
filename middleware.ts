@@ -7,6 +7,7 @@ const protectedRoutes = [
   '/applicants',
   '/properties',
   '/matches',
+  '/messages',
   '/chat',
   '/profile',
   '/preferences',

@@ -3,9 +3,10 @@
 import { useEffect, useState, useCallback } from 'react'
 import { getSupabaseClient } from '@/lib/supabase/client'
 
-interface Message {
+export interface Message {
   id: string
-  match_id: string
+  match_id: string | null
+  interest_match_id: string | null
   sender_id: string
   content: string
   created_at: string
@@ -13,25 +14,38 @@ interface Message {
 }
 
 interface UseRealtimeMessagesOptions {
-  matchId: string
+  /** Legacy match ID (from matches table) */
+  matchId?: string
+  /** Interest match ID (from interest_matches table) */
+  interestMatchId?: string
   onNewMessage?: (message: Message) => void
 }
 
-export function useRealtimeMessages({ matchId, onNewMessage }: UseRealtimeMessagesOptions) {
+export function useRealtimeMessages({ matchId, interestMatchId, onNewMessage }: UseRealtimeMessagesOptions) {
   const [messages, setMessages] = useState<Message[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  // Determine which ID and API to use
+  const isInterestMatch = !!interestMatchId
+  const activeId = interestMatchId || matchId
+
   // Fetch initial messages
   const fetchMessages = useCallback(async () => {
+    if (!activeId) return
+
     try {
       setIsLoading(true)
-      const response = await fetch(`/api/matches/${matchId}/messages`)
-      
+      const apiPath = isInterestMatch
+        ? `/api/interest-matches/${activeId}/messages`
+        : `/api/matches/${activeId}/messages`
+
+      const response = await fetch(apiPath)
+
       if (!response.ok) {
         throw new Error('Failed to fetch messages')
       }
-      
+
       const data = await response.json()
       setMessages(data.messages || [])
       setError(null)
@@ -40,21 +54,27 @@ export function useRealtimeMessages({ matchId, onNewMessage }: UseRealtimeMessag
     } finally {
       setIsLoading(false)
     }
-  }, [matchId])
+  }, [activeId, isInterestMatch])
 
   // Send a message
   const sendMessage = useCallback(async (content: string) => {
+    if (!activeId) return null
+
     try {
-      const response = await fetch(`/api/matches/${matchId}/messages`, {
+      const apiPath = isInterestMatch
+        ? `/api/interest-matches/${activeId}/messages`
+        : `/api/matches/${activeId}/messages`
+
+      const response = await fetch(apiPath, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content }),
       })
-      
+
       if (!response.ok) {
         throw new Error('Failed to send message')
       }
-      
+
       const data = await response.json()
       // Message will be added via realtime subscription
       return data.message
@@ -62,24 +82,29 @@ export function useRealtimeMessages({ matchId, onNewMessage }: UseRealtimeMessag
       setError(err instanceof Error ? err.message : 'Failed to send message')
       return null
     }
-  }, [matchId])
+  }, [activeId, isInterestMatch])
 
   // Subscribe to realtime messages
   useEffect(() => {
+    if (!activeId) return
+
     fetchMessages()
 
     const supabase = getSupabaseClient()
-    
+
+    // Determine the filter column based on match type
+    const filterColumn = isInterestMatch ? 'interest_match_id' : 'match_id'
+
     // Subscribe to new messages for this match
     const channel = supabase
-      .channel(`messages:${matchId}`)
+      .channel(`messages:${activeId}`)
       .on(
         'postgres_changes',
         {
           event: 'INSERT',
           schema: 'public',
           table: 'messages',
-          filter: `match_id=eq.${matchId}`,
+          filter: `${filterColumn}=eq.${activeId}`,
         },
         (payload) => {
           const newMessage = payload.new as Message
@@ -98,7 +123,7 @@ export function useRealtimeMessages({ matchId, onNewMessage }: UseRealtimeMessag
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [matchId, fetchMessages, onNewMessage])
+  }, [activeId, isInterestMatch, fetchMessages, onNewMessage])
 
   return {
     messages,
