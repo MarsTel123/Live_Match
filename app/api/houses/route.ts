@@ -186,35 +186,73 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
+    const isOnboarding = body.from_onboarding === true
 
-    // Require ownership documentation for new listings
-    const deedUrl = body.ownership_deed_url
-    const titleRecordUrl = body.ownership_title_record_url
-    const taxRecordsUrl = body.ownership_tax_records_url
-    if (typeof deedUrl !== 'string' || !deedUrl.trim()) {
-      return NextResponse.json(
-        { error: 'Deed document is required to list a property.' },
-        { status: 400 }
-      )
-    }
-    if (typeof titleRecordUrl !== 'string' || !titleRecordUrl.trim()) {
-      return NextResponse.json(
-        { error: 'Title record document is required to list a property.' },
-        { status: 400 }
-      )
-    }
-    if (typeof taxRecordsUrl !== 'string' || !taxRecordsUrl.trim()) {
-      return NextResponse.json(
-        { error: 'Tax records document is required to list a property.' },
-        { status: 400 }
-      )
+    // Require ownership documentation for new listings (skip for onboarding draft)
+    if (!isOnboarding) {
+      const deedUrl = body.ownership_deed_url
+      const titleRecordUrl = body.ownership_title_record_url
+      const taxRecordsUrl = body.ownership_tax_records_url
+      if (typeof deedUrl !== 'string' || !deedUrl.trim()) {
+        return NextResponse.json(
+          { error: 'Deed document is required to list a property.' },
+          { status: 400 }
+        )
+      }
+      if (typeof titleRecordUrl !== 'string' || !titleRecordUrl.trim()) {
+        return NextResponse.json(
+          { error: 'Title record document is required to list a property.' },
+          { status: 400 }
+        )
+      }
+      if (typeof taxRecordsUrl !== 'string' || !taxRecordsUrl.trim()) {
+        return NextResponse.json(
+          { error: 'Tax records document is required to list a property.' },
+          { status: 400 }
+        )
+      }
     }
 
     // Get the user to pull their landlord preferences
     const user = await getUserById(session.user.id)
 
+    // Parse city, state, zip from formatted_address if not provided
+    // Typical format: "123 Main St, Gainesville, FL 32608, USA"
+    let { city, state, zip_code } = body
+    if ((!city || !state || !zip_code) && body.formatted_address) {
+      const parts = (body.formatted_address as string).split(',').map((s: string) => s.trim())
+      if (parts.length >= 3) {
+        // Second-to-last part is usually "City" or "State ZIP"
+        // Last part is usually country; second-to-last is "ST 12345"
+        const stateZipPart = parts[parts.length - 2] // e.g. "FL 32608"
+        const stateZipMatch = stateZipPart.match(/^([A-Z]{2})\s+(\d{5}(-\d{4})?)$/)
+        if (stateZipMatch) {
+          if (!state) state = stateZipMatch[1]
+          if (!zip_code) zip_code = stateZipMatch[2]
+          if (!city) city = parts[parts.length - 3] || 'Unknown'
+        } else {
+          // Fallback: try the part directly
+          if (!city) city = parts.length >= 4 ? parts[parts.length - 3] : parts[0]
+          if (!state) state = stateZipPart.split(' ')[0] || 'Unknown'
+          if (!zip_code) zip_code = stateZipPart.split(' ')[1] || '00000'
+        }
+      } else {
+        // Can't parse — use defaults
+        if (!city) city = 'Unknown'
+        if (!state) state = 'Unknown'
+        if (!zip_code) zip_code = '00000'
+      }
+    }
+
+    // Remove the from_onboarding flag before inserting
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { from_onboarding: _fromOnboarding, ...bodyWithoutFlag } = body
+
     const houseData: Record<string, unknown> = {
-      ...body,
+      ...bodyWithoutFlag,
+      city: city || body.city,
+      state: state || body.state,
+      zip_code: zip_code || body.zip_code,
       lister_id: session.user.id,
       lister_name: session.user.name || null,
       lister_email: session.user.email || null,

@@ -129,6 +129,8 @@ export default function OnboardingPage() {
   const [campusSearchLoading, setCampusSearchLoading] = useState(false);
   const campusSearchTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [propertyAddress, setPropertyAddress] = useState('');
+  const [propertyLatitude, setPropertyLatitude] = useState<number | null>(null);
+  const [propertyLongitude, setPropertyLongitude] = useState<number | null>(null);
   const [preferredStudentTypes, setPreferredStudentTypes] = useState<StudentType[]>([]);
   const [minLeaseMonths, setMinLeaseMonths] = useState(6);
   const [maxLeaseMonths, setMaxLeaseMonths] = useState(12);
@@ -471,6 +473,8 @@ export default function OnboardingPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               formatted_address: propertyAddress,
+              latitude: propertyLatitude,
+              longitude: propertyLongitude,
               rent: 0, // Landlord can update later
               bedrooms: 1,
               bathrooms: 1,
@@ -481,6 +485,7 @@ export default function OnboardingPage() {
               student_types_accepted: preferredStudentTypes,
               verification_required: verificationReqs,
               landlord_dealbreakers: landlordDealbreakers,
+              from_onboarding: true,
             }),
           });
         } catch (err) {
@@ -1052,8 +1057,12 @@ export default function OnboardingPage() {
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-2">Property Address</label>
                   <LocationSearch
-                    value={propertyAddress ? { address: propertyAddress, latitude: 0, longitude: 0 } : null}
-                    onChange={(location: LocationResult | null) => setPropertyAddress(location?.address || '')}
+                    value={propertyAddress ? { address: propertyAddress, latitude: propertyLatitude || 0, longitude: propertyLongitude || 0 } : null}
+                    onChange={(location: LocationResult | null) => {
+                      setPropertyAddress(location?.address || '');
+                      setPropertyLatitude(location?.latitude ?? null);
+                      setPropertyLongitude(location?.longitude ?? null);
+                    }}
                     placeholder="Search for your property address..."
                   />
                 </div>
