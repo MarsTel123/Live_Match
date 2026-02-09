@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    // Build tenant context for feature extraction
+    // Build tenant context for feature extraction (includes landlord compatibility data)
     const tenantContext = {
       budgetMin: (user.budget_min as number) || 0,
       budgetMax: (user.budget_max as number) || 10000,
@@ -57,6 +57,17 @@ export async function POST(request: NextRequest) {
       mustHaves: (user.must_haves as string[]) || [],
       niceToHaves: (user.nice_to_haves as string[]) || [],
       preferredNeighborhoods: (user.preferred_neighborhoods as string[]) || [],
+      studentType: user.student_type,
+      leaseDurationMonths: user.lease_duration_months,
+      smoking: user.smoking,
+      pets: user.pets,
+      guests: user.guests,
+      noiseLevel: user.noise_level,
+      eduEmailVerified: user.edu_email_verified,
+      phoneVerified: user.phone_verified,
+      studentIdVerified: user.student_id_verified,
+      fundingSources: (user.funding_sources as string[]) || [],
+      graduationYear: user.graduation_year,
     }
 
     // Fetch school coordinates if user has a school

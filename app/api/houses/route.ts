@@ -132,7 +132,7 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      // Build tenant context for scoring
+      // Build tenant context for scoring (includes data for landlord compatibility)
       const tenantContext = {
         budgetMin: user.budget_min || 0,
         budgetMax: user.budget_max || 10000,
@@ -147,9 +147,12 @@ export async function GET(request: NextRequest) {
         smoking: user.smoking,
         pets: user.pets,
         guests: user.guests,
+        noiseLevel: user.noise_level,
         eduEmailVerified: user.edu_email_verified,
         phoneVerified: user.phone_verified,
         studentIdVerified: user.student_id_verified,
+        fundingSources: user.funding_sources || [],
+        graduationYear: user.graduation_year,
       }
 
       // Score and rank houses (this also applies landlord criteria filter)

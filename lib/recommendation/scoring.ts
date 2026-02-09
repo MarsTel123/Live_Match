@@ -88,20 +88,29 @@ export function checkLandlordCriteria(
 // ============================================================
 
 /**
- * Compute a 0-100 base score from explicit tenant preferences.
- * Higher score = better match with stated preferences.
+ * Compute a 0-100 base score from explicit tenant preferences + landlord compatibility.
+ * Higher score = better match with stated preferences AND the landlord's ideal tenant.
+ *
+ * Weight distribution (out of 100):
+ *   Budget fit:              20  (tenant preference)
+ *   Distance:                17  (tenant preference)
+ *   Must-haves:              20  (tenant preference)
+ *   Nice-to-haves:           11  (tenant preference)
+ *   Neighborhood:            11  (tenant preference)
+ *   Landlord compatibility:  21  (landlord's preferred tenant match)
  */
 export function computeBaseScore(features: RecommendationFeatures): number {
   let score = 0
 
-  // Hard preference matches (high weight) — these are what the tenant explicitly set
-  score += features.budget_fit * 25         // Budget is critical
-  score += features.distance_score * 20     // Location matters a lot
-  score += features.must_have_ratio * 25    // Must-haves are essential
+  // Tenant preference matches
+  score += features.budget_fit * 20              // Budget is critical
+  score += features.distance_score * 17          // Location matters a lot
+  score += features.must_have_ratio * 20         // Must-haves are essential
+  score += features.nice_to_have_ratio * 11      // Nice-to-haves are secondary
+  score += features.neighborhood_match * 11      // Neighborhood preference
 
-  // Soft preference matches (lower weight)
-  score += features.nice_to_have_ratio * 15
-  score += features.neighborhood_match * 15
+  // Landlord compatibility — how well tenant matches landlord's ideal tenant
+  score += features.landlord_compatibility * 21  // Significant weight
 
   return Math.min(100, Math.max(0, score))
 }
@@ -187,6 +196,15 @@ export function generateMatchReasons(
     reasons.push('Utilities included')
   }
 
+  // Landlord compatibility
+  if (features.landlord_compatibility >= 0.9) {
+    reasons.push('Ideal tenant match')
+  } else if (features.landlord_compatibility >= 0.7) {
+    reasons.push('Strong landlord fit')
+  } else if (features.landlord_compatibility >= 0.5) {
+    reasons.push('Good landlord fit')
+  }
+
   // Available date
   const availableTerm = house.available_term as string | null
   const availableYear = house.available_year as number | null
@@ -212,15 +230,18 @@ interface TenantScoringContext {
   mustHaves: string[]
   niceToHaves: string[]
   preferredNeighborhoods: string[]
-  // For landlord criteria check
+  // For landlord criteria check + landlord compatibility scoring
   studentType?: string | null
   leaseDurationMonths?: number | null
   smoking?: string | null
   pets?: string | null
   guests?: string | null
+  noiseLevel?: string | null
   eduEmailVerified?: boolean
   phoneVerified?: boolean
   studentIdVerified?: boolean
+  fundingSources?: string[]
+  graduationYear?: number | null
 }
 
 /**
@@ -257,7 +278,7 @@ export function scoreAndRankHouses(
       continue
     }
 
-    // Step 2: Extract features
+    // Step 2: Extract features (including landlord compatibility)
     const features = extractFeatures(house, {
       budgetMin: tenant.budgetMin,
       budgetMax: tenant.budgetMax,
@@ -267,6 +288,17 @@ export function scoreAndRankHouses(
       mustHaves: tenant.mustHaves,
       niceToHaves: tenant.niceToHaves,
       preferredNeighborhoods: tenant.preferredNeighborhoods,
+      studentType: tenant.studentType,
+      leaseDurationMonths: tenant.leaseDurationMonths,
+      smoking: tenant.smoking,
+      pets: tenant.pets,
+      guests: tenant.guests,
+      noiseLevel: tenant.noiseLevel,
+      eduEmailVerified: tenant.eduEmailVerified,
+      phoneVerified: tenant.phoneVerified,
+      studentIdVerified: tenant.studentIdVerified,
+      fundingSources: tenant.fundingSources,
+      graduationYear: tenant.graduationYear,
     })
 
     // Step 3: Compute scores

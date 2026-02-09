@@ -12,6 +12,9 @@ export interface RecommendationFeatures {
   nice_to_have_ratio: number   // Fraction of nice-to-haves the house satisfies
   neighborhood_match: number   // 1 if in preferred neighborhood, 0 otherwise
 
+  // Landlord compatibility — how well the tenant matches the landlord's ideal tenant
+  landlord_compatibility: number // 0-1 composite: student type fit + lease fit + verification + lifestyle
+
   // Binary amenity features
   is_furnished: number         // 1/0
   has_parking: number          // 1/0
@@ -42,6 +45,7 @@ export const FEATURE_KEYS: (keyof RecommendationFeatures)[] = [
   'must_have_ratio',
   'nice_to_have_ratio',
   'neighborhood_match',
+  'landlord_compatibility',
   'is_furnished',
   'has_parking',
   'is_pet_friendly',

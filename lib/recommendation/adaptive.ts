@@ -110,6 +110,7 @@ export function getDefaultWeights(): PreferenceWeights {
     must_have_ratio: 0.1,
     nice_to_have_ratio: 0.05,
     neighborhood_match: 0.05,
+    landlord_compatibility: 0.1,
     is_furnished: 0,
     has_parking: 0,
     is_pet_friendly: 0,

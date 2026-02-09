@@ -27,6 +27,18 @@ interface TenantContext {
   mustHaves: string[]
   niceToHaves: string[]
   preferredNeighborhoods: string[]
+  // Tenant info for landlord compatibility scoring
+  studentType?: string | null
+  leaseDurationMonths?: number | null
+  smoking?: string | null
+  pets?: string | null
+  guests?: string | null
+  noiseLevel?: string | null
+  eduEmailVerified?: boolean
+  phoneVerified?: boolean
+  studentIdVerified?: boolean
+  fundingSources?: string[]
+  graduationYear?: number | null
 }
 
 /**
@@ -150,12 +162,18 @@ export function extractFeatures(
   const property_type_townhouse = propertyType === 'townhouse' ? 1 : 0
   const property_type_studio = propertyType === 'studio' ? 1 : 0
 
+  // --- Landlord compatibility ---
+  // Composite score: how well does this tenant match what the landlord is looking for?
+  // Averages up to 4 sub-scores. Only counts sub-scores where the landlord expressed a preference.
+  const landlord_compatibility = computeLandlordCompatibility(house, tenant)
+
   return {
     budget_fit,
     distance_score,
     must_have_ratio,
     nice_to_have_ratio,
     neighborhood_match,
+    landlord_compatibility,
     is_furnished,
     has_parking,
     is_pet_friendly,
@@ -171,4 +189,135 @@ export function extractFeatures(
     property_type_townhouse,
     property_type_studio,
   }
+}
+
+/**
+ * Compute how well the tenant matches the landlord's ideal tenant profile.
+ * Returns 0-1 composite score. Higher = better fit for the landlord.
+ *
+ * Sub-scores:
+ * 1. Student type alignment — is the tenant the type the landlord prefers?
+ * 2. Lease duration fit — how well does the desired lease match the range?
+ * 3. Verification readiness — does the tenant meet verification requirements?
+ * 4. Lifestyle alignment — is the tenant's lifestyle compatible with dealbreakers/priorities?
+ */
+function computeLandlordCompatibility(
+  house: Record<string, unknown>,
+  tenant: TenantContext
+): number {
+  const subScores: number[] = []
+
+  // --- 1. Student type alignment ---
+  const acceptedTypes = house.student_types_accepted as string[] | null
+  if (acceptedTypes && acceptedTypes.length > 0) {
+    if (tenant.studentType && acceptedTypes.includes(tenant.studentType)) {
+      subScores.push(1.0) // Exact match
+    } else if (!tenant.studentType) {
+      subScores.push(0.5) // Unknown student type, neutral
+    } else {
+      subScores.push(0.0) // Not in preferred list
+    }
+  }
+
+  // --- 2. Lease duration fit ---
+  const houseMin = house.min_lease_months as number | null
+  const houseMax = house.max_lease_months as number | null
+  if (houseMin != null && houseMax != null && tenant.leaseDurationMonths) {
+    if (tenant.leaseDurationMonths >= houseMin && tenant.leaseDurationMonths <= houseMax) {
+      // Score higher when closer to center of landlord's preferred range
+      const rangeMid = (houseMin + houseMax) / 2
+      const rangeHalf = Math.max(1, (houseMax - houseMin) / 2)
+      const centerFit = 1 - Math.abs(tenant.leaseDurationMonths - rangeMid) / rangeHalf
+      subScores.push(0.6 + 0.4 * centerFit) // 0.6 at edges, 1.0 at center
+    } else {
+      // Outside range — how far off?
+      const dist = tenant.leaseDurationMonths < houseMin
+        ? houseMin - tenant.leaseDurationMonths
+        : tenant.leaseDurationMonths - houseMax
+      subScores.push(Math.max(0, 0.3 - dist * 0.05)) // Degrades with distance
+    }
+  }
+
+  // --- 3. Verification readiness ---
+  const verificationRequired = house.verification_required as string[] | null
+  if (verificationRequired && verificationRequired.length > 0) {
+    let metCount = 0
+    for (const req of verificationRequired) {
+      switch (req) {
+        case 'student_id':
+          if (tenant.studentIdVerified) metCount++
+          break
+        case 'job_proof':
+          // Tenant has employment funding → likely has proof
+          if (tenant.fundingSources?.includes('job')) metCount++
+          break
+        case 'bank_statements':
+          // Multiple funding sources → financially stable
+          if (tenant.fundingSources && tenant.fundingSources.length >= 2) metCount++
+          else if (tenant.fundingSources && tenant.fundingSources.length >= 1) metCount += 0.5
+          break
+        case 'guarantor':
+          // Parents as funding source → likely has guarantor
+          if (tenant.fundingSources?.includes('parents')) metCount++
+          break
+      }
+    }
+    subScores.push(metCount / verificationRequired.length)
+  }
+
+  // --- 4. Lifestyle alignment with landlord dealbreakers/priorities ---
+  const dealbreakers = house.landlord_dealbreakers as string[] | null
+  if (dealbreakers && dealbreakers.length > 0) {
+    let alignmentScore = 0
+    let alignmentFactors = 0
+
+    for (const db of dealbreakers) {
+      alignmentFactors++
+      switch (db) {
+        case 'smoking':
+          // Non-smoker is ideal
+          if (tenant.smoking === 'non_smoker') alignmentScore += 1.0
+          else if (tenant.smoking === 'outside_only') alignmentScore += 0.5
+          else if (tenant.smoking === 'smoker') alignmentScore += 0 // hard filter catches this
+          else alignmentScore += 0.7 // unknown, give benefit
+          break
+        case 'pets':
+          if (tenant.pets === 'no_pets') alignmentScore += 1.0
+          else if (tenant.pets === 'love_pets') alignmentScore += 0.7 // likes but doesn't have
+          else if (tenant.pets === 'have_pets') alignmentScore += 0 // hard filter catches this
+          else alignmentScore += 0.7
+          break
+        case 'parties':
+          if (tenant.guests === 'never' || tenant.guests === 'rarely') alignmentScore += 1.0
+          else if (tenant.guests === 'sometimes') alignmentScore += 0.6
+          else if (tenant.guests === 'often') alignmentScore += 0 // hard filter catches this
+          else alignmentScore += 0.7
+          break
+        case 'short_term':
+          if (tenant.leaseDurationMonths && tenant.leaseDurationMonths >= 12) alignmentScore += 1.0
+          else if (tenant.leaseDurationMonths && tenant.leaseDurationMonths >= 6) alignmentScore += 0.7
+          else if (tenant.leaseDurationMonths && tenant.leaseDurationMonths < 6) alignmentScore += 0.1
+          else alignmentScore += 0.5
+          break
+        case 'occupancy_over_limit':
+          alignmentScore += 0.8 // Can't measure directly, give benefit
+          break
+      }
+    }
+
+    if (alignmentFactors > 0) {
+      subScores.push(alignmentScore / alignmentFactors)
+    }
+  }
+
+  // Additional boost for verified tenants (landlords generally prefer verified)
+  const verificationBonus =
+    (tenant.eduEmailVerified ? 0.4 : 0) +
+    (tenant.phoneVerified ? 0.3 : 0) +
+    (tenant.studentIdVerified ? 0.3 : 0)
+  subScores.push(verificationBonus)
+
+  // Compute average. If no landlord preferences on the house, return neutral 0.5
+  if (subScores.length === 0) return 0.5
+  return subScores.reduce((a, b) => a + b, 0) / subScores.length
 }
