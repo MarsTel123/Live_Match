@@ -472,3 +472,20 @@ input[type="radio"]:checked {
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
+
+/* Mock UI frame for landing page product previews */
+.mock-ui-frame {
+  background: rgba(10, 1, 24, 0.7);
+  border: 1px solid var(--dark-600);
+  border-radius: 20px;
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.5),
+    0 0 1px rgba(139, 92, 246, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+}
+
+.section-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--dark-600) 20%, var(--dark-500) 50%, var(--dark-600) 80%, transparent 100%);
+}
